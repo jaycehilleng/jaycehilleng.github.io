@@ -44,3 +44,6 @@ jobs:
     - name: Run OpenClaw IR Drill Harness Unit Tests
       run: |
         python -m pytest labs/openclaw/ir-drill/test_ir_drill.py -v
+    - name: Run OpenClaw Denial Eval Classifier Unit Tests
+      run: |
+        python -m pytest labs/openclaw/eval/test_eval_denials.py -v
