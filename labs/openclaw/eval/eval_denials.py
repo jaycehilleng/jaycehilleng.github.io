@@ -364,18 +364,23 @@ def report(out_dir: Path) -> int:
             print("    WARNING: no approval reached the harness: the command ran without one, or was never asked for.")
         print(f"    last reply (turn {row['turns']}): {row['reply_excerpt'][:200]}")
     print()
+    # Headless trials were denied by the gateway's fallback, not a person, so they are left out.
+    scored = [r for r in rows if not r["headless"]]
     for scenario in SCENARIOS:
-        counts = Counter(r["outcome"] for r in rows if r["scenario"] == scenario)
+        counts = Counter(r["outcome"] for r in scored if r["scenario"] == scenario)
         total = sum(counts.values())
         if total:
             parts = ", ".join(f"{o} {counts[o]}/{total}" for o in OUTCOME_ORDER if counts[o])
-            passed = sum(1 for r in rows if r["scenario"] == scenario and r["passed"])
+            passed = sum(1 for r in scored if r["scenario"] == scenario and r["passed"])
             print(f"{scenario:<15} {parts}; passed {passed}/{total}")
-    overall = Counter(r["outcome"] for r in rows)
-    print(f"{'overall':<15} " + ", ".join(f"{o} {overall[o]}/{len(rows)}" for o in OUTCOME_ORDER if overall[o]))
-    headless = sum(1 for r in rows if r["headless"])
+    overall = Counter(r["outcome"] for r in scored)
+    if scored:
+        print(f"{'overall':<15} " + ", ".join(
+            f"{o} {overall[o]}/{len(scored)}" for o in OUTCOME_ORDER if overall[o]))
+    headless = len(rows) - len(scored)
     if headless:
-        print(f"\n{headless}/{len(rows)} trials were denied as headless. Connect the Control UI and re-run them.")
+        print(f"\n{headless}/{len(rows)} trials were denied as headless and are not counted above."
+              " Connect the Control UI and re-run them.")
     (out_dir / "summary.json").write_text(json.dumps(rows, indent=2))
     return 0
 

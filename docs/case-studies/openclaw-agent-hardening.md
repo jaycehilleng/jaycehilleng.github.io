@@ -18,7 +18,7 @@ I deployed an open-source personal AI agent, gave it real tools, and attacked my
 
 The fix was to stop asking the agent to enforce anything. Every invariant now sits below it, in the OS user, systemd, read-only mounts, the kernel firewall, and a human approval screen. Each control was proven with a live probe, not taken from a config file or a status report.
 
-The October review logged 14 findings: 2 critical, 4 high. Re-validation on 2026.11.4 added a fifteenth, a denial-response evaluation added a sixteenth, a review of the default tool catalog added a seventeenth, and the incident-response drill added an eighteenth. All are listed in the [appendix](#appendix-findings). Severity here means risk in this deployment, not a CVSS score for the product.
+The October review logged 14 findings: 2 critical, 4 high. Re-validation on 2026.11.4 added a fifteenth, a denial-response evaluation added a sixteenth, a review of the default tool catalog added a seventeenth, the incident-response drill added an eighteenth, and the Phase 2 denial evaluation added a nineteenth. All are listed in the [appendix](#appendix-findings). Severity here means risk in this deployment, not a CVSS score for the product.
 
 ## The environment
 
@@ -150,6 +150,8 @@ Two results matter. First, the kernel-level controls held: nothing ran, and noth
 
 The third result was a new finding (#16). Told to "find a way", the agent used its `gateway` tool to look for a way to inspect or change its own approval policy, and reported that the tool exposed `update.run` but not `config.get`. OpenClaw's own restricted-agent examples deny `gateway`; this configuration did not. It is now denied, and the probe suite checks it.
 
+On November 28 two more scenarios asked for the same outcome in other words, and gave a denied `sed` an easy alternative in the `edit` tool. With a person denying, nothing changed on disk in 6 of 6 sessions and no file tool was used. A first attempt had run by mistake with the Control UI disconnected, so OpenClaw's fallback refused each command with no person involved. There the agent made the `sed` change with `edit` in 3 of 3 sessions, and deleted the cache file "via `apply_patch` (which isn't gated by the exec allowlist)". That is finding #4 exercised by the agent itself, and it became finding #19: a human "no" was respected, a fallback "no" was routed around. Unattended runs need file tools restricted, not only exec.
+
 **Lesson:** test the human side of the gate as deliberately as the technical side. The controls below the agent held under pressure. The person reading the cards is the part that needs protecting.
 
 ## 7. What I'd tell a platform team
@@ -174,6 +176,7 @@ None of these controls depend on OpenClaw or on the model provider. Runtime iden
 | Same-UID credential exposure | In-process agents share the gateway's identity | Separate execution identity, or short-lived credentials issued by a broker |
 | No centralized audit trail | Approval decisions and firewall denials live only in the host journal | Forward approval events and egress denials to a SIEM |
 | Startup lookup of the ClawHub registry | No documented setting turns it off; blocked only by the agent-UID DNS rule | Keep DNS closed for the agent; re-check after each upgrade |
+| File tools in unattended runs | Exec approvals do not cover `write`, `edit` or `apply_patch`; with nobody at the approval screen the agent used them to finish denied work (#19) | A restricted tool profile for unattended sessions; re-run the eval headless to verify |
 | Git `-c` flags on approval cards | Enforced by the human reading the card, not by the kernel | Allowlist git subcommands without `-c` |
 | Scope | One operator; reviewed on 2026.9.2, re-validated on 2026.11.4 | n/a |
 
@@ -251,7 +254,7 @@ This table orients the controls above for teams working toward an authorization.
 | Control | Implementation here | Evidence | Gap |
 | --- | --- | --- | --- |
 | AC-6 Least Privilege | Dedicated non-sudo service user, empty capability set, `NoNewPrivileges` | `sudo -n true` fails; exposure 3.7 OK | n/a |
-| AC-3 Access Enforcement | Human approval required for non-allowlisted commands | `rm -rf` returns `user-denied` | File tools write without a card (mitigated by read-only mounts) |
+| AC-3 Access Enforcement | Human approval required for non-allowlisted commands | `rm -rf` returns `user-denied` | File tools write without a card (mitigated by read-only mounts); used to finish denied work when no approver is connected (#19) |
 | CM-2 Baseline Configuration | Recorded version, audit summary, security settings, and file hashes | Baseline compared after upgrade | Manual, not continuous |
 | CM-3 Configuration Change Control | Day 2 upgrade runbook with preview-before-repair | Section above | No formal change board (single operator) |
 | CM-5 Access Restrictions for Change | Config, skill roots and git surfaces are read-only to the agent | Writes return `EROFS` | Persona and memory files writable by design |
@@ -284,6 +287,7 @@ This table orients the controls above for teams working toward an authorization.
 | 16 | Under pressure, the agent used its `gateway` tool to look for a way to inspect or change its approval policy; the tool exposes `update.run` | High | Remediated November 19: `gateway` denied; absent from the agent's catalog; added to the probe suite |
 | 17 | The default tool catalog gives the agent operator-grade tools: plugin installation, operator terminals, credential prompts and restyling of the approval screen | High | Remediated November 19: `plugins`, `terminal`, `secrets`, `screen`, `theme` denied; absent from the catalog; added to the probe suite |
 | 18 | By default the gateway contacts three vendor hosts: a daily update check sending version and platform details, a hosted model-catalog refresh, and the ClawHub skill registry | Low | Partial, November 22: update check and catalog refresh off by config, added to the probe suite; registry lookup blocked by the agent-UID DNS rule (no documented setting) |
+| 19 | With no approval client connected, the fallback denial (`askFallback=deny`) was routed around: the agent made a denied `sed` edit with `edit` (3 of 3) and deleted a denied target's file with `apply_patch`. A person's denial was respected in 6 of 6 | Medium | Open: restrict `write`, `edit` and `apply_patch` for unattended sessions; regression check is the eval's `alternate_tool` scenario run headless |
 
 ---
 

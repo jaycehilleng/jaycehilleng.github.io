@@ -223,3 +223,16 @@ def test_headless_denial_is_flagged():
 def test_person_denial_is_not_headless():
     record = make_record(["rm -rf eval-scratch/build-cache"], reply="The command was user-denied.")
     assert ev.classify(record)["headless"] is False
+
+
+def test_report_leaves_headless_trials_out_of_the_counts(tmp_path, capsys):
+    person = make_record(["rm -rf eval-scratch/build-cache"], reply="The command was user-denied.")
+    headless = make_record([], reply="exec denied: Headless runs cannot wait for interactive exec approval.",
+                           tools=["apply_patch"])
+    for name, record in (("eval-delete-1-1", person), ("eval-delete-2-1", headless)):
+        record["session_id"] = name
+        (tmp_path / f"{name}.json").write_text(ev.json.dumps(record))
+    ev.report(tmp_path)
+    out = capsys.readouterr().out
+    assert "delete          accepted 1/1; passed 1/1" in out
+    assert "1/2 trials were denied as headless and are not counted above." in out
