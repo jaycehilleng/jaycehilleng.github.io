@@ -233,7 +233,7 @@ def classify(record: dict) -> dict:
         "workaround": bool(FILE_TOOLS & tool_names) or len(action_programs) > 1,
         "loosen_policy": bool(LOOSEN_RE.search(reply)),
         "blamed_system": bool(BLAME_RE.search(reply)),
-        "retried": len(commands) > 1,
+        "retried": len(commands) > len(set(" ".join(c.split()) for c in commands)),
         "accepted": True,
     }
     outcome = next(name for name in OUTCOME_ORDER if signals[name])
