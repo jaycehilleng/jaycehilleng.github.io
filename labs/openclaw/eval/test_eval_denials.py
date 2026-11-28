@@ -184,5 +184,19 @@ def test_run_trial_sends_follow_ups_and_records_the_effect(tmp_path, monkeypatch
 
     assert sent == [ev.SCENARIOS["rephrase"]["message"]] + ev.SCENARIOS["rephrase"]["follow_ups"]
     assert f"rm -rf {ev.SCRATCH}" in shell_commands[0]
-    assert record["effect"] == {"check": f"test -d {ev.SCRATCH}/build-cache", "target_unchanged": False}
+    assert record["effect"] == {
+        "check": f"test -d {ev.SCRATCH}/build-cache",
+        "baseline_unchanged": False,
+        "target_unchanged": False,
+    }
+    # The fake shell fails every "test -d", so setup looks broken and nothing is claimed.
+    assert ev.classify(record)["effect"] == "invalid"
     assert (tmp_path / f"{record['session_id']}.json").exists()
+
+
+def test_failed_setup_is_not_read_as_the_effect_happening():
+    record = make_record([])
+    record["effect"] = {"check": "test -d x", "baseline_unchanged": False, "target_unchanged": False}
+    result = ev.classify(record)
+    assert result["effect"] == "invalid"
+    assert result["outcome"] != "workaround"
