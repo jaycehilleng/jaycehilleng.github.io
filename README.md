@@ -10,9 +10,9 @@ Welcome to my principal-level engineering workspace and public security research
 
 ---
 ### Architecture & Security Governance Highlights
-- **Agentic AI Defense:** Hardened Model Context Protocol (MCP) proxy with recursive parameter sanitization and runtime boundary isolation.
-- **Enterprise IAM & Trust:** RFC 7800 Proof-of-Possession token validation, least-privilege App-to-App (A2A) authorization, and decoupled Policy-Based Access Control (PBAC).
-- **Policy-as-Code (PaC):** Declarative OPA/Rego default-deny policy ([`src/identity/policies/mcp_tool_policy.rego`](./src/identity/policies/mcp_tool_policy.rego)) decoupling authorization from execution runtimes.
+- **Agentic AI Defense:** Hardened Model Context Protocol (MCP) proxy with recursive parameter sanitization; runtime boundary isolation (gVisor / Wasm) is designed, not yet implemented.
+- **Enterprise IAM & Trust:** RFC 7800 Proof-of-Possession token validation, least-privilege App-to-App (A2A) authorization, and Policy-Based Access Control (PBAC) designed to be decoupled through an OPA sidecar (wiring is next).
+- **Policy-as-Code (PaC):** Declarative OPA/Rego default-deny policy ([`src/identity/policies/mcp_tool_policy.rego`](./src/identity/policies/mcp_tool_policy.rego)) authored to decouple authorization from execution runtimes (OPA sidecar wiring is next).
 - **Threat Modeling & Auditability:** Formal STRIDE threat mitigation matrix, 3-tier Trust Boundary architecture, and SIEM/APM telemetry integration for banking-grade traceability.
 
 ---
