@@ -108,6 +108,16 @@ class TestSecureMCPProxy(unittest.TestCase):
             },
         )
 
+    def test_cnf_jkt_binding_counts_as_pop_for_policy(self):
+        token = {**self.valid_token, "cnf": {"jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"}}
+        self.proxy.handle_request(self.READ_REQ, auth_token=token)
+        self.assertIs(self.policy.inputs[0]["token"]["pop_valid"], True)
+
+    def test_empty_cnf_is_not_pop_for_policy(self):
+        token = {**self.valid_token, "cnf": {}}
+        self.proxy.handle_request(self.READ_REQ, auth_token=token)
+        self.assertIs(self.policy.inputs[0]["token"]["pop_valid"], False)
+
     def test_missing_tenants_are_left_out_of_policy_input(self):
         token = {k: v for k, v in self.valid_token.items() if k != "tid"}
         self.proxy.handle_request(self.READ_REQ, auth_token=token)

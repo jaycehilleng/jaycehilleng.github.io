@@ -61,7 +61,7 @@ jobs:
       env:
         PYTHONPATH: .
       run: |
-        python -m pytest src/identity/test_token_validator.py -v
+        python -m pytest src/identity/test_token_validator.py src/identity/test_dpop.py -v
 
     - name: Run Proxy + Real Validator Integration Tests
       env:
