@@ -249,6 +249,14 @@ Two rows change the upgrade process, not just the checklist. A deny list covers 
 
 **Lesson:** diff the agent's whole tool catalog on every upgrade, not just the denies you already have.
 
+## Rebuilding the lab as code
+
+The VM in this review was built by hand. The same lab now exists as [Terraform](../../labs/openclaw/terraform/README.md), so it can be rebuilt and reviewed instead of reconfigured in the portal. The module builds the network with an NSG that allows only SSH from one /32 address and denies all other inbound, a key-only Ubuntu 24.04 VM with Trusted Launch, and cloud-init that creates the non-sudo agent user and installs the [reference egress allowlist and service units](../../labs/openclaw/README.md) byte for byte. Formatting, validation, plan-only tests against a mocked provider and a Checkov scan run in CI on every change.
+
+Two things differ from the VM above. The Terraform VM has a system-assigned managed identity with no role assignments, where the hand-built VM had none; the agent's UID still can't reach the instance metadata service, because the egress allowlist permits only loopback and the model API. And OpenClaw itself is not installed by the module, so the gateway unit starts disabled until the runtime is installed and `probe.sh` passes.
+
+The module has not yet been applied to Azure. Nothing in the findings or probe results above comes from a Terraform-built VM.
+
 ## Control mapping (NIST SP 800-53 Rev. 5)
 
 This table orients the controls above for teams working toward an authorization. It is a mapping for orientation, not an assessment: this is a single-operator lab with no system security plan.
@@ -293,4 +301,4 @@ This table orients the controls above for teams working toward an authorization.
 
 ---
 
-*Related: [Zero-Trust MCP Gateway spec](../architecture-spec.md) · [Threat matrix](../threat-matrix.md) · [Identity architecture](../identity-architecture.md)*
+*Related: [Zero-Trust MCP Gateway spec](../architecture-spec.md) · [Threat matrix](../threat-matrix.md) · [Identity architecture](../identity-architecture.md) · [Lab Terraform](../../labs/openclaw/terraform/README.md)*

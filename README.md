@@ -40,6 +40,7 @@ This workspace evaluates, audits, and extends enterprise reference architectures
 | [Azure Control Plane IaC](./iac/azure/) | Agent managed identity (Entra Agent ID federation designed), APIM inspection policy, and KQL audit queries for the runtime. | Azure Bicep, APIM, KQL | **Implemented** |
 | [AI Gateway Audit Spec](./docs/architecture-spec.md) | Technical critique and zero-trust extension design for central AI control planes. | Azure Bicep, APIM Policies, MCP | **Complete** |
 | [Agent Runtime Hardening (OpenClaw)](./docs/case-studies/openclaw-agent-hardening.md) | Hands-on build, attack and hardening of a self-learning agent: non-sudo identity, hardened systemd, read-only config and skill roots, UID-scoped egress allowlist, human approval. Includes a Day 2 upgrade runbook and NIST SP 800-53 control mapping. | Linux, systemd, nftables, Azure | **Complete · re-validated on 2026.11.4** |
+| [OpenClaw Lab Terraform](./labs/openclaw/terraform/) | Rebuilds the OpenClaw lab as code: deny-by-default NSG (SSH from one /32 only), key-only Ubuntu 24.04 VM with Trusted Launch, managed identity with no roles, and cloud-init that installs the reference egress allowlist and service units. Runbook covers plan, apply, destroy and expected cost. | Terraform, azurerm, cloud-init, Checkov | **Implemented · fmt, validate, mocked-provider tests and Checkov scan passing in CI · not yet applied to Azure** |
 | Execution Sandboxing | Isolating tool execution in ephemeral, kernel-isolated runtimes (gVisor / Wasm). | gVisor, containers | **Designed** (architecture spec; implementation on roadmap) |
 
 ---
@@ -63,5 +64,6 @@ The suite includes integration tests that run the proxy against the real validat
 .
 ├── docs/               --> Architectural specs, security audits, and technical writeups
 ├── iac/                --> Infrastructure-as-code (Azure Bicep, APIM policies)
+├── labs/               --> Hands-on labs (OpenClaw configs, probe suite, evals, IR drill, Terraform)
 └── src/                --> MCP security proxy validator, identity token validation, & Python sources
 ```
