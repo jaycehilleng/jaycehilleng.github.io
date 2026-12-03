@@ -9,6 +9,7 @@ import unittest
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import ec
+from jwt.utils import base64url_encode
 
 from src.identity.token_validator import PoPTokenValidator
 from src.mcp_proxy.proxy import SecureMCPProxy
@@ -17,7 +18,9 @@ AUDIENCE = "https://mcp.internal.identity"
 
 
 def _request(method="read_telemetry", params=None, req_id=1):
-    return json.dumps({"jsonrpc": "2.0", "method": method, "params": params or {"cluster_id": "us-east-1"}, "id": req_id})
+    return json.dumps(
+        {"jsonrpc": "2.0", "method": method, "params": params or {"cluster_id": "us-east-1"}, "id": req_id}
+    )
 
 
 class TestProxyWithRealValidator(unittest.TestCase):
@@ -62,14 +65,12 @@ class TestProxyWithRealValidator(unittest.TestCase):
     def test_tampered_payload_is_blocked(self):
         token = self._sign(self._claims(role="viewer"))
         header, payload, signature = token.split(".")
-        forged_payload = jwt.utils.base64url_encode(
-            json.dumps(self._claims(role="principal_architect")).encode()
-        ).decode()
+        forged_payload = base64url_encode(json.dumps(self._claims(role="principal_architect")).encode()).decode()
         res = self.proxy.handle_request(_request(), auth_token=f"{header}.{forged_payload}.{signature}")
         self.assertIn("error", res)
 
     def test_unsigned_alg_none_token_is_blocked(self):
-        unsigned = jwt.encode(self._claims(), key=None, algorithm="none")
+        unsigned = jwt.encode(self._claims(), key="", algorithm="none")
         res = self.proxy.handle_request(_request(), auth_token=unsigned)
         self.assertIn("error", res)
 

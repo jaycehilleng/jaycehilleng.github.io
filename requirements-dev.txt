@@ -1,0 +1,4 @@
+# Quality gate tools (issue #26). Pinned so CI results are reproducible.
+-r requirements.txt
+ruff==0.16.9
+pyright==1.1.414
