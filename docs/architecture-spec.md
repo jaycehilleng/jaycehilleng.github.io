@@ -55,9 +55,9 @@ sequenceDiagram
 | Recursive argument sanitization: command chaining, path traversal, CWE-88 argument injection, null/CRLF | `SecureMCPProxy._validate_arguments` | **Implemented** |
 | Structured security telemetry (allow/block decisions) | `SecureMCPProxy._emit_telemetry` | **Implemented** |
 | Integration tests: proxy + real validator with signed tokens | `src/mcp_proxy/test_integration.py` | **Implemented** |
-| Default-deny OPA/Rego tool policy | `src/identity/policies/mcp_tool_policy.rego` | **Implemented** (policy authored); **Designed**: OPA sidecar evaluation from the proxy |
+| Default-deny OPA/Rego tool policy | `src/identity/policies/mcp_tool_policy.rego` | **Implemented** (evaluated by an OPA sidecar on every tool call; the proxy fails closed) |
 | APIM `validate-jwt` + out-of-band inspection call | `iac/azure/apim-policy.xml` | **Implemented** (policy); **Designed**: proxy HTTP endpoint `/v1/mcp/inspect` returning 403 on block |
-| Per-request DPoP proof verification (RFC 9449) | — | **Designed** |
+| Per-request DPoP proof verification (RFC 9449; server nonces not implemented) | `PoPTokenValidator.validate_dpop_request` | **Implemented** |
 | Per-tool JSON Schema validation of arguments | — | **Designed** |
 | Indirect prompt injection (XPIA) inspection of tool *responses* before re-entry to agent context | — | **Designed** |
 | Forwarding allowed calls to upstream MCP servers | — | **Designed** |
@@ -67,7 +67,7 @@ sequenceDiagram
 
 * Argument sanitization is pattern-based. It is one layer, not a prompt-injection solution, and it rejects some legitimate input containing shell metacharacters. Per-tool JSON Schemas are the planned replacement for general-purpose patterns.
 * The proxy is a policy decision point implemented as a Python class. It returns allow/block decisions and does not yet forward calls to a tool server.
-* The `cnf` check confirms the token is key-bound; it does not yet verify a per-request proof signed by that key.
+* DPoP proofs are verified by the token validator; the HTTP endpoint that would call it in front of the proxy is designed, and the replay cache is in memory per process.
 
 ## 6. Related Artifacts
 

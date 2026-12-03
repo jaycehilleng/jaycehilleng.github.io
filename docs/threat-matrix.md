@@ -24,9 +24,9 @@ SAIF core elements referenced: **Foundations** (expand strong security foundatio
 | **TR-03** | LLM02: Sensitive Information Disclosure | Tool output leaks secrets or PII to the agent or user. | Harmonize | Output redaction on the response path. | **Designed** |
 | **TR-04** | LLM03: Supply Chain | A compromised or impersonated MCP tool server is invoked. | Foundations | Explicit tool allow-list today; signed tool manifests and pinned server identities designed. CodeQL runs on this repo in CI. | **Implemented** (allow-list) / **Designed** (signing) |
 | **TR-05** | LLM05: Improper Output Handling | Downstream systems execute model-generated arguments without validation. | Foundations | Argument sanitization implemented; per-tool JSON Schema validation designed. | **Implemented** / **Designed** |
-| **TR-06** | LLM06: Excessive Agency | Agents hold broader tool access than the task requires. | Harmonize | Required scope per call, tool-level RBAC, default-deny Rego policy (authored; sidecar evaluation designed). | **Implemented** / **Designed** |
+| **TR-06** | LLM06: Excessive Agency | Agents hold broader tool access than the task requires. | Harmonize | Required scope per call, tool-level RBAC, default-deny Rego policy evaluated by an OPA sidecar on every call (fails closed). | **Implemented** |
 | **TR-07** | LLM10: Unbounded Consumption | Recursive or high-volume tool calls exhaust resources. | Adapt | Short token TTL implemented; APIM rate limiting and quotas designed. | **Designed** |
-| **TR-08** | Non-human identity abuse (beyond the LLM Top 10) | Stolen, forged, or over-privileged agent credentials used for lateral movement. | Foundations | ES256 signature verification (rejects forged and `alg: none` tokens), 15-minute max TTL, audience and scope checks, `cnf` key-binding claim required. DPoP proof verification designed. | **Implemented** / **Designed** |
+| **TR-08** | Non-human identity abuse (beyond the LLM Top 10) | Stolen, forged, or over-privileged agent credentials used for lateral movement. | Foundations | ES256 signature verification (rejects forged and `alg: none` tokens), 15-minute max TTL, audience and scope checks, `cnf` key-binding claim required, per-request DPoP proof verification. | **Implemented** |
 
 ---
 
@@ -40,8 +40,8 @@ SAIF core elements referenced: **Foundations** (expand strong security foundatio
 
 ### 2. Non-Human Identity Governance
 * **Threat vector:** a compromised agent token is used to move laterally.
-* **Control (implemented):** tokens must be signed by the trusted key, carry the right audience and scope, include a `cnf` binding, and live no longer than 15 minutes.
-* **Control (designed):** Entra Agent ID registration with a federated credential, and per-request DPoP proofs.
+* **Control (implemented):** tokens must be signed by the trusted key, carry the right audience and scope, include a `cnf` binding, live no longer than 15 minutes, and arrive with a fresh, unreplayed DPoP proof signed by the bound key.
+* **Control (designed):** Entra Agent ID registration with a federated credential.
 
 ### 3. Tool Execution Isolation
 * **Threat vector:** a malicious tool call achieves code execution in the tool runtime.

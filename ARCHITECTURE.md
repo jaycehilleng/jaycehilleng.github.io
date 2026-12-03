@@ -4,8 +4,8 @@
 As enterprise architectures adopt autonomous AI agents and tool-calling interfaces (e.g., Model Context Protocol / MCP), traditional perimeter-based security fails. Agents frequently act as **confused deputies**—executing untrusted input containing prompt injections, command expansions, or arbitrary parameter modifications.
 
 This repository implements a reference control plane (Python, with PyJWT for signature verification) providing:
-1. **Cryptographic Non-Human Identity (NHI) Binding:** ES256 signature-verified, short-lived tokens with required RFC 7800 `cnf` key-binding claims (per-request DPoP proofs designed).
-2. **Runtime Capability Isolation:** Deterministic Model Context Protocol (MCP) proxy sidecar enforcing a tool allow-list and Role-Based Access Control (RBAC); per-tool schema validation is designed.
+1. **Cryptographic Non-Human Identity (NHI) Binding:** ES256 signature-verified, short-lived tokens with required `cnf` key-binding claims (RFC 7800), plus per-request DPoP proof verification (RFC 9449) in the validator.
+2. **Runtime Capability Isolation:** Deterministic Model Context Protocol (MCP) proxy sidecar enforcing a tool allow-list, Role-Based Access Control (RBAC), and an OPA policy decision on every tool call that fails closed; per-tool schema validation is designed.
 3. **Parameter & Argument Sanitization:** Recursive parameter inspection mitigating command chaining, path traversal, and CLI argument injection (CWE-88).
 4. **Structured Security Telemetry:** Native, JSON-formatted audit events capturing latency, caller identity, tool execution status, and policy violation specifics for SIEM and Datadog APM ingestion.
 
@@ -20,11 +20,11 @@ graph TD
     end
 
     subgraph TB1["TRUST BOUNDARY 1: Identity & Ingress Security Gateway"]
-        PoP["PoP Token Validator<br/>• RFC 7800 'cnf' Claim Check<br/>• Strict Max TTL (15m)<br/>• Audience & Scope Binding"]
+        PoP["PoP Token Validator<br/>• RFC 7800 'cnf' Claim Check<br/>• RFC 9449 DPoP Proof Check<br/>• Strict Max TTL (15m)<br/>• Audience & Scope Binding"]
     end
 
     subgraph TB2["TRUST BOUNDARY 2: Runtime Tool Isolation & Policy Enforcement"]
-        Proxy["Secure MCP Proxy<br/>• RBAC Policy Matrix<br/>• Argument Injection Filter<br/>• Structured Telemetry Emitter"]
+        Proxy["Secure MCP Proxy<br/>• RBAC Policy Matrix<br/>• OPA Policy Decision (fail closed)<br/>• Argument Injection Filter<br/>• Structured Telemetry Emitter"]
     end
 
     subgraph TB3["TRUST BOUNDARY 3: Core Enterprise Infrastructure & Data"]
@@ -81,7 +81,7 @@ sequenceDiagram
 
 | STRIDE Category | Specific Agent Threat Vector | Architectural Mitigation | Implementation Component |
 | :--- | :--- | :--- | :--- |
-| **Spoofing** | Compromised bearer token replayed by malicious agent or rogue workload. | Mandate short-lived JWTs bound to ephemeral keys via RFC 7800 `cnf` (confirmation) claims; enforce strict audience checking. | `src/identity/token_validator.py` |
+| **Spoofing** | Compromised bearer token replayed by malicious agent or rogue workload. | Mandate short-lived JWTs bound to ephemeral keys via `cnf` (confirmation) claims; verify a per-request DPoP proof signed by that key (RFC 9449); enforce strict audience checking. | `src/identity/token_validator.py` |
 | **Tampering** | Tool parameters altered via indirect prompt injection (e.g., passing `--namespace=kube-system` or shell metachars). | Recursive regex parameter validation blocking CLI argument switches, null bytes, command substitution, and path traversal. | `src/mcp_proxy/proxy.py` (`_validate_arguments`) |
 | **Repudiation** | Unaudited tool execution by autonomous non-human actors across microservices. | Structured JSON audit logging capturing timestamps, tool names, sub/caller_id, status (`ALLOWED`/`BLOCKED`), and latency. | `src/mcp_proxy/proxy.py` (`_emit_telemetry`) |
 | **Information Disclosure** | Unauthorized agent accessing privileged identity graph or cluster telemetry. | Strict RBAC policy whitelist (`ALLOWED_TOOLS`) restricting tool execution to validated token roles. | `src/mcp_proxy/proxy.py` (`ALLOWED_TOOLS`) |
@@ -127,7 +127,7 @@ PYTHONPATH=. python -m pytest src -v
 Designed to support audit expectations in regulated environments (e.g., NIST SP 800-53 AU-family controls), `SecureMCPProxy` records an allow/block decision for every tool call it evaluates.
 
 ### 1. Structured Telemetry: Target Schema (Designed)
-The proxy emits the schema shown in *Telemetry Schema* above today. The enriched record below is the designed target once OPA evaluation, trace correlation, and tenant claims are wired in:
+The proxy emits the schema shown in *Telemetry Schema* above today. The enriched record below is the designed target once OPA decision details, trace correlation, and tenant claims are added to the telemetry record:
 
 ```json
 {

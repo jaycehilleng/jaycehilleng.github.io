@@ -593,7 +593,7 @@
           <div class="work-card">
             <span class="work-card-tag">Artifact 1 · Proxy & Runtime</span>
             <h3>Control Plane & Policy Enforcement Proxy</h3>
-            <p>Policy enforcement point for MCP tool calls: signature-verified caller identity, tool-level RBAC, and argument sanitization, with integration tests in CI. Upstream forwarding to MCP servers is next. Indirect prompt injection (XPIA) defenses are specified in the threat model.</p>
+            <p>Policy enforcement point for MCP tool calls: signature-verified caller identity, tool-level RBAC, argument sanitization, and an OPA policy decision on every call that fails closed, with integration tests against a real OPA sidecar in CI. Upstream forwarding to MCP servers is next. Indirect prompt injection (XPIA) defenses are specified in the threat model.</p>
             <ul class="mcp-links">
               <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/tree/main/src/mcp_proxy" target="_blank" rel="noopener">→ Proxy Source &amp; Tests ↗</a></li>
               <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/docs/architecture-spec.md" target="_blank" rel="noopener">→ Architecture Spec ↗</a></li>
@@ -606,7 +606,7 @@
           <div class="work-card">
             <span class="work-card-tag">Artifact 2 · NHI Identity</span>
             <h3>Non-Human Identity Governance</h3>
-            <p>Entra workload identity for agents (managed identity today; Entra Agent ID federation designed) with signature-verified, key-bound (RFC 7800) tokens and 15-minute lifetimes. Per-request DPoP proofs and mTLS are specified in the identity spec.</p>
+            <p>Entra workload identity for agents (managed identity today; Entra Agent ID federation designed) with signature-verified, key-bound tokens, 15-minute lifetimes, and per-request DPoP proof verification (RFC 9449) in the token validator. mTLS is specified in the identity spec.</p>
             <ul class="mcp-links">
               <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/docs/identity-architecture.md" target="_blank" rel="noopener">→ Identity Spec ↗</a></li>
               <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/src/identity/token_validator.py" target="_blank" rel="noopener">→ PoP Token Validator Engine ↗</a></li>
