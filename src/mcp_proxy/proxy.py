@@ -105,9 +105,11 @@ class SecureMCPProxy:
         cnf = claims.get("cnf")
         token: dict[str, Any] = {
             "sub": claims.get("sub") if isinstance(claims.get("sub"), str) else "",
-            # Key binding present on validated claims (RFC 7800). Per-request DPoP proof
-            # verification (RFC 9449) is tracked separately and not performed here.
-            "pop_valid": isinstance(cnf, dict) and bool(cnf.get("jwk")),
+            # Key binding present on validated claims: cnf.jwk (RFC 7800) or cnf.jkt
+            # (RFC 9449). The per-request DPoP proof is checked by
+            # PoPTokenValidator.validate_dpop_request at the HTTP layer, which has the
+            # method and URL this JSON-RPC handler does not see.
+            "pop_valid": isinstance(cnf, dict) and bool(cnf.get("jwk") or cnf.get("jkt")),
             "scopes": self._scopes(claims),
         }
         tenant_id = claims.get("tid", claims.get("tenant_id"))
