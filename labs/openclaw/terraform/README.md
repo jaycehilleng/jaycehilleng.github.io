@@ -2,7 +2,9 @@
 
 Infrastructure as code for the [OpenClaw lab](../README.md), so the lab can be rebuilt and reviewed instead of configured by hand in the portal.
 
-It pins versions, records the state decision, defines the lab network and the hardened agent VM, and is checked and security-scanned in CI. The full runbook follows in #34.
+It pins versions, records the state decision, defines the lab network and the hardened agent VM, and is checked and security-scanned in CI.
+
+**Status: checked in CI, not yet applied to Azure.** Format, validation, plan-only tests against a mocked provider and a Checkov scan pass on every pull request. Nobody has run `plan` or `apply` against a real subscription yet, so the [run steps](#run-it) below describe the intended path, not a recorded result. The lab VM described in the [case study](../../../docs/case-studies/openclaw-agent-hardening.md) was built by hand; this module builds a new one and does not adopt it.
 
 ## Files
 
@@ -19,6 +21,16 @@ It pins versions, records the state decision, defines the lab network and the ha
 | [`tests/network.tftest.hcl`](tests/network.tftest.hcl) | Plan-only network tests against a mocked provider |
 | [`tests/vm.tftest.hcl`](tests/vm.tftest.hcl) | Plan-only VM and cloud-init tests against a mocked provider |
 | [`.terraform.lock.hcl`](.terraform.lock.hcl) | Provider checksums for Linux, macOS and Windows (amd64 and arm64) |
+
+
+## Prerequisites
+
+- Terraform 1.17.x (`~> 1.17.2`). Check with `terraform version`.
+- Azure CLI, signed in with `az login` to the lab subscription, with rights to create a resource group, a VNet, an NSG, a public IP and a VM in it (Contributor on the subscription is enough).
+- An SSH key pair for the admin user. Only the public key goes to Terraform.
+- Your current public IPv4 address, for the one SSH rule.
+- The address you pin for the model API host (see [Inputs](#inputs)).
+- A region where your `vm_size` is offered and supports Trusted Launch.
 
 ## Network
 
@@ -74,6 +86,61 @@ Installing and configuring OpenClaw is out of scope for #32. After apply, the ga
 3. `sudo systemctl enable --now openclaw-gateway.service`, then `sudo ./probe.sh` and compare with the documented baseline.
 
 Never put GitHub credentials on the VM.
+
+## Run it
+
+Not yet run against Azure. Every command below works from this folder, with the [inputs](#inputs) and `ARM_SUBSCRIPTION_ID` set in the shell.
+
+### Plan
+
+```bash
+terraform init -lockfile=readonly
+terraform plan -out=tfplan
+```
+
+`init` downloads azurerm 5.14.0 and checks it against [`.terraform.lock.hcl`](.terraform.lock.hcl), which holds checksums for Linux and macOS (amd64 and arm64) and Windows amd64. On another platform, run `terraform init` without `-lockfile=readonly` once and commit the lines it adds to the lock file.
+
+Read the plan before applying. Expect one resource group, one VNet, one subnet, one NSG and its subnet association, one public IP, one NIC and one VM: eight resources to add, nothing to change or destroy. The plan file is gitignored.
+
+### Apply
+
+```bash
+terraform apply tfplan
+terraform output ssh_tunnel_command
+```
+
+Then sign in with the command from the output and check that cloud-init finished and the egress allowlist is loaded:
+
+```bash
+cloud-init status --wait
+systemctl is-active openclaw-egress.service
+sudo nft list table inet openclaw_egress
+```
+
+OpenClaw itself is not installed by this module. Follow [What the VM does not do yet](#what-the-vm-does-not-do-yet) to install it and run `probe.sh`.
+
+If your public address changes, update `TF_VAR_admin_source_address` and apply again. Only the NSG is updated in place.
+
+### Destroy
+
+```bash
+terraform destroy
+```
+
+This deletes every resource in the module, including the OS disk and the VM's managed identity. Keep `terraform.tfstate` until `destroy` finishes; without it Terraform can't find what it built, and you'd have to delete the resource group by hand.
+
+## Expected cost
+
+The VM is most of the bill. Pay-as-you-go list prices, checked December 3, 2026:
+
+| Resource | Size | Billed | Approximate cost |
+| --- | --- | --- | --- |
+| Agent VM | `Standard_B2s` (Linux) | Per hour while running | About $0.042 an hour, or about $30 a month left on, in East US and East US 2. Other regions cost more |
+| Public IP | Standard, static | Per hour from creation until it's deleted, running or not | A few dollars a month |
+| OS disk | Standard SSD, image default size (about 30 GiB) | Per month from creation until it's deleted | A few dollars a month |
+| VNet, subnet, NSG | n/a | No charge | n/a |
+
+The VM figure comes from a published price list for the region; check the [Azure pricing calculator](https://azure.microsoft.com/pricing/calculator/) for your region before applying. Stopping the VM from the portal (deallocating) stops the compute charge, but the public IP and the disk keep billing. `terraform destroy` stops all of it. Outbound data is billed separately and is small for this lab, because the agent can only reach the model API.
 
 ## State
 
