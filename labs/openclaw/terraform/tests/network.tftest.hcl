@@ -12,6 +12,8 @@ variables {
   vnet_address_space    = "192.0.2.0/24"
   subnet_address_prefix = "192.0.2.0/26"
   admin_source_address  = "203.0.113.10/32"
+  admin_ssh_public_key  = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA test-only-all-zero-key"
+  model_api_address     = "160.79.104.10"
 }
 
 run "nsg_has_only_the_intended_rules" {

@@ -1,0 +1,67 @@
+#cloud-config
+# Host hardening for the OpenClaw agent VM, rendered by vm.tf.
+#
+# The systemd units and the nftables allowlist are written byte for byte from
+# labs/openclaw/config/ (base64 here so YAML can't alter them). The agent user's
+# UID comes from the nft file's `meta skuid` rule, so the firewall and the user
+# can't drift apart.
+#
+# Installing and configuring OpenClaw itself (Node.js, the package,
+# ~/.openclaw/openclaw.json, the model API key) is out of scope for #32. Until
+# that is done the gateway unit is installed but not enabled.
+
+# Keep /etc/hosts under our control: it carries the model API pin.
+manage_etc_hosts: false
+
+package_update: true
+packages:
+  - nftables
+
+users:
+  # The image's admin user (created from the VM's admin_ssh_key).
+  - default
+  # The agent's service user: no password, no sudo, no SSH keys, no extra groups.
+  - name: openclaw
+    uid: ${agent_uid}
+    gecos: OpenClaw agent service user (non-sudo)
+    shell: /bin/bash
+    lock_passwd: true
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/10-openclaw-lab.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      # Key-only SSH for the admin user. The first value sshd reads wins, so this
+      # file sorts ahead of the image's 50-cloud-init.conf.
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      AllowUsers ${admin_username}
+  - path: /etc/nftables.d/openclaw-egress.nft
+    owner: root:root
+    permissions: "0644"
+    encoding: b64
+    content: ${egress_nft_b64}
+  - path: /etc/systemd/system/openclaw-egress.service
+    owner: root:root
+    permissions: "0644"
+    encoding: b64
+    content: ${egress_unit_b64}
+  - path: /etc/systemd/system/openclaw-gateway.service
+    owner: root:root
+    permissions: "0644"
+    encoding: b64
+    content: ${gateway_unit_b64}
+
+runcmd:
+  # Every ReadOnlyPaths directory in the gateway unit must exist before it
+  # starts. Create them empty and owned by the agent user, so the agent can't
+  # create them later.
+  - [runuser, -u, openclaw, --, sh, -c, "umask 077 && mkdir -p ${readonly_dirs}"]
+  # Pin the model API host. The nft file blocks DNS for the agent's UID.
+  - [sh, -c, "grep -qxF '${hosts_pin}' /etc/hosts || echo '${hosts_pin}' >> /etc/hosts"]
+  - [systemctl, try-reload-or-restart, ssh.service]
+  - [systemctl, daemon-reload]
+  # Firewall up at every boot. The gateway unit Requires= it (fail-closed).
+  - [systemctl, enable, --now, openclaw-egress.service]
