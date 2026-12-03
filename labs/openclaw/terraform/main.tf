@@ -1,5 +1,5 @@
 # Root module for the OpenClaw lab.
 #
-# Intentionally empty. Resources arrive in later milestone issues:
-#   #31  resource group, VNet, subnet and deny-by-default NSG
-#   #32  agent VM, managed identity and host hardening (cloud-init)
+# Resources live in one file per concern:
+#   network.tf  resource group, VNet, subnet and deny-by-default NSG (#31)
+#   #32 adds the agent VM, managed identity and host hardening (cloud-init)
