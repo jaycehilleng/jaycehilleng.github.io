@@ -2,7 +2,7 @@
 
 Infrastructure as code for the [OpenClaw lab](../README.md), so the lab can be rebuilt and reviewed instead of configured by hand in the portal.
 
-It pins versions, records the state decision and defines the lab network. The VM, CI scanning and full runbook follow in the rest of the milestone (#32 to #34).
+It pins versions, records the state decision, and defines the lab network and the hardened agent VM. CI scanning and the full runbook follow in the rest of the milestone (#33, #34).
 
 ## Files
 
@@ -12,9 +12,12 @@ It pins versions, records the state decision and defines the lab network. The VM
 | [`providers.tf`](providers.tf) | azurerm provider; subscription and tenant come from the operator's environment |
 | [`main.tf`](main.tf) | Root module index |
 | [`network.tf`](network.tf) | Resource group, VNet, agent subnet and deny-by-default NSG |
-| [`variables.tf`](variables.tf) | Inputs: region, address space, admin source address, name prefix, tags |
-| [`outputs.tf`](outputs.tf) | Resource group, subnet and NSG IDs for the VM |
-| [`tests/network.tftest.hcl`](tests/network.tftest.hcl) | Plan-only tests against a mocked provider |
+| [`vm.tf`](vm.tf) | Agent VM, public IP, NIC and system-assigned identity |
+| [`cloud-init.yaml.tftpl`](cloud-init.yaml.tftpl) | Host hardening: agent user, sshd, egress allowlist, units, `/etc/hosts` pin |
+| [`variables.tf`](variables.tf) | Inputs: region, addresses, admin user and key, VM size, model API pin, name prefix, tags |
+| [`outputs.tf`](outputs.tf) | Network IDs, the VM's public IP, an SSH tunnel command and the identity's principal |
+| [`tests/network.tftest.hcl`](tests/network.tftest.hcl) | Plan-only network tests against a mocked provider |
+| [`tests/vm.tftest.hcl`](tests/vm.tftest.hcl) | Plan-only VM and cloud-init tests against a mocked provider |
 | [`.terraform.lock.hcl`](.terraform.lock.hcl) | Provider checksums for Linux, macOS and Windows (amd64 and arm64) |
 
 ## Network
@@ -28,7 +31,7 @@ One VNet with one agent subnet. The NSG sits on the subnet and holds exactly two
 
 - The Control UI (gateway port 18789) listens on loopback and is reached over an SSH tunnel, so no rule opens it.
 - Rules are inline, so the NSG is authoritative: a rule added in the portal shows as drift and is removed on apply.
-- Outbound stays on Azure's defaults. The agent's egress is limited on the host by the nftables allowlist in [`config/`](../config/openclaw-egress.nft), which the VM installs in #32.
+- Outbound stays on Azure's defaults. The agent's egress is limited on the host by the nftables allowlist in [`config/`](../config/openclaw-egress.nft), which the VM installs (see [Agent VM](#agent-vm)).
 - `admin_source_address` rejects ranges, `0.0.0.0/0`, `*` and service tags.
 
 ### Inputs
@@ -40,9 +43,37 @@ export TF_VAR_location=<region>
 export TF_VAR_vnet_address_space=<private CIDR>
 export TF_VAR_subnet_address_prefix=<CIDR inside the VNet>
 export TF_VAR_admin_source_address=<your public IPv4>/32
+export TF_VAR_admin_ssh_public_key="$(cat ~/.ssh/<your key>.pub)"
+export TF_VAR_model_api_address=<address you pin for the model API host>
 ```
 
+`model_api_address` has no default: resolve the model API host yourself and pin the address you get. Plan fails if it's outside the range the nft file allows. `vm_size` defaults to `Standard_B2s` (4 GiB; the unit caps Node's heap at 2 GiB) and must support Trusted Launch.
+
 This builds a new network. It does not adopt the hand-built lab VM's existing resources.
+
+## Agent VM
+
+Ubuntu 24.04 LTS on the agent subnet with a Standard static public IP. The subnet's NSG is attached before the NIC exists, so the address is never open beyond SSH from `admin_source_address`.
+
+| Control | How |
+| --- | --- |
+| No password login | `disable_password_authentication = true`, one admin SSH key; sshd drop-in turns off password and keyboard-interactive login, denies root and allows only the admin user |
+| Agent identity (OS) | cloud-init creates `openclaw` with a locked password, no sudo, no SSH keys and no extra groups. Its UID is read from the nft file's `meta skuid` rule, so user and firewall can't drift |
+| Agent identity (Azure) | System-assigned managed identity with **no role assignments**. The agent's UID can't reach the instance metadata service, because the allowlist permits only loopback and the model API |
+| Egress | [`config/openclaw-egress.nft`](../config/openclaw-egress.nft) installed byte for byte and loaded at every boot by `openclaw-egress.service` |
+| Service sandbox | [`config/openclaw-gateway.service`](../config/openclaw-gateway.service) installed byte for byte; every `ReadOnlyPaths` directory created empty and owned by the agent user |
+| No DNS for the agent | Model API host pinned in `/etc/hosts`; cloud-init told not to rewrite that file. The pinned address must sit inside the range the nft file allows, or plan fails |
+| Control plane | VM extensions off (no Custom Script or Run Command); Trusted Launch (Secure Boot, vTPM); boot diagnostics on for the serial console |
+
+### What the VM does not do yet
+
+Installing and configuring OpenClaw is out of scope for #32. After apply, the gateway unit is installed but **not enabled**, because the runtime isn't there to start. To reach the documented `probe.sh` baseline on the new VM:
+
+1. Install Node.js 24 and OpenClaw at the versions in the [case study](../../../docs/case-studies/openclaw-agent-hardening.md)'s current baseline.
+2. Write `~/.openclaw/openclaw.json` for the `openclaw` user with the hardened policy, create the git surfaces the unit marks read-only (`.git/config`, `~/.gitconfig`), and store the model API key.
+3. `sudo systemctl enable --now openclaw-gateway.service`, then `sudo ./probe.sh` and compare with the documented baseline.
+
+Never put GitHub credentials on the VM.
 
 ## State
 
@@ -74,4 +105,4 @@ terraform validate
 terraform test
 ```
 
-`-lockfile=readonly` makes `init` fail if the downloaded provider doesn't match the committed checksums. `terraform test` plans against a mocked provider: no credentials, no Azure calls. It checks that the NSG holds only the two intended rules, that nothing allows the Control UI port, and that wide admin sources are rejected.
+`-lockfile=readonly` makes `init` fail if the downloaded provider doesn't match the committed checksums. `terraform test` plans against a mocked provider: no credentials, no Azure calls. It checks that the NSG holds only the two intended rules, that nothing allows the Control UI port, and that wide admin sources are rejected. For the VM it decodes the rendered cloud-init and checks that password login is off, the agent user is locked with no sudo, the three config files land byte for byte, the firewall unit is enabled, the model API pin is in place and every read-only directory is created.
