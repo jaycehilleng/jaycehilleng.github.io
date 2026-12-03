@@ -26,7 +26,7 @@ class TestPoPTokenValidator(unittest.TestCase):
             "iat": now,
             "nbf": now,
             "exp": now + 300,
-            "cnf": {"jwk": {"kty": "EC", "crv": "P-256"}}
+            "cnf": {"jwk": {"kty": "EC", "crv": "P-256"}},
         }
         self.assertTrue(self.validator.validate_token_claims(token, self.required_scope))
 
@@ -38,7 +38,7 @@ class TestPoPTokenValidator(unittest.TestCase):
             "scp": "telemetry:read",
             "iat": now,
             "nbf": now,
-            "exp": now + 300
+            "exp": now + 300,
         }
         with self.assertRaises(TokenValidationError):
             self.validator.validate_token_claims(token, self.required_scope)
@@ -52,7 +52,7 @@ class TestPoPTokenValidator(unittest.TestCase):
             "iat": now - 600,
             "nbf": now - 600,
             "exp": now - 60,
-            "cnf": {"jwk": {"kty": "EC"}}
+            "cnf": {"jwk": {"kty": "EC"}},
         }
         with self.assertRaises(TokenValidationError):
             self.validator.validate_token_claims(token, self.required_scope)
@@ -66,7 +66,7 @@ class TestPoPTokenValidator(unittest.TestCase):
             "iat": now,
             "nbf": now,
             "exp": now + 7200,
-            "cnf": {"jwk": {"kty": "EC"}}
+            "cnf": {"jwk": {"kty": "EC"}},
         }
         with self.assertRaises(TokenValidationError):
             self.validator.validate_token_claims(token, self.required_scope)
@@ -80,7 +80,7 @@ class TestPoPTokenValidator(unittest.TestCase):
             "iat": now,
             "nbf": now,
             "exp": now + 300,
-            "cnf": {"jwk": {"kty": "EC"}}
+            "cnf": {"jwk": {"kty": "EC"}},
         }
         with self.assertRaises(TokenValidationError):
             self.validator.validate_token_claims(token, self.required_scope)

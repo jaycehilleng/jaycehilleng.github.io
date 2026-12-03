@@ -4,6 +4,7 @@ Unit tests for SecureMCPProxy validation, RBAC, and parameter injection defense.
 
 import unittest
 from unittest.mock import MagicMock
+
 from src.mcp_proxy.proxy import SecureMCPProxy
 
 
@@ -15,7 +16,7 @@ class TestSecureMCPProxy(unittest.TestCase):
         self.valid_token = {
             "sub": "agent-service-account-01",
             "role": "principal_architect",
-            "cnf": {"jwk": {"kty": "EC"}}
+            "cnf": {"jwk": {"kty": "EC"}},
         }
 
     def test_authorized_tool_execution(self):
@@ -45,7 +46,10 @@ class TestSecureMCPProxy(unittest.TestCase):
 
     def test_argument_injection_leading_dash(self):
         """Mitigates CWE-88 style CLI argument injection via flags."""
-        req = '{"jsonrpc": "2.0", "method": "read_telemetry", "params": {"resource_name": "--namespace=kube-system"}, "id": 4}'
+        req = (
+            '{"jsonrpc": "2.0", "method": "read_telemetry", '
+            '"params": {"resource_name": "--namespace=kube-system"}, "id": 4}'
+        )
         res = self.proxy.handle_request(req, auth_token=self.valid_token)
         self.assertIn("error", res)
         self.assertIn("Dangerous parameter pattern detected", res["error"]["message"])

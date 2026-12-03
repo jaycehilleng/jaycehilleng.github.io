@@ -15,7 +15,8 @@ performed here.
 """
 
 import time
-from typing import Any, Dict, Optional, Sequence, Union
+from collections.abc import Sequence
+from typing import Any
 
 try:
     import jwt  # PyJWT
@@ -25,6 +26,7 @@ except ImportError:  # pragma: no cover - only hit when PyJWT is not installed
 
 class TokenValidationError(Exception):
     """Custom exception raised when JWT validation fails."""
+
     pass
 
 
@@ -33,9 +35,9 @@ class PoPTokenValidator:
         self,
         expected_audience: str,
         max_ttl_seconds: int = 900,
-        public_key: Optional[Any] = None,
+        public_key: Any | None = None,
         algorithms: Sequence[str] = ("ES256",),
-        default_scope: Optional[str] = None,
+        default_scope: str | None = None,
     ):
         self.expected_audience = expected_audience
         self.max_ttl_seconds = max_ttl_seconds  # Default 15 minutes max TTL
@@ -43,7 +45,7 @@ class PoPTokenValidator:
         self.algorithms = list(algorithms)
         self.default_scope = default_scope
 
-    def verify_jwt(self, token: str) -> Dict[str, Any]:
+    def verify_jwt(self, token: str) -> dict[str, Any]:
         """Verifies the JWT signature, audience, exp and nbf, and returns its claims."""
         if jwt is None:
             raise TokenValidationError("PyJWT is required to verify signed tokens.")
@@ -58,9 +60,11 @@ class PoPTokenValidator:
                 options={"require": ["exp", "iat", "nbf", "aud", "sub"]},
             )
         except jwt.PyJWTError as exc:
-            raise TokenValidationError(f"Token Security Error: Signature or claim verification failed ({exc.__class__.__name__}).")
+            raise TokenValidationError(
+                f"Token Security Error: Signature or claim verification failed ({exc.__class__.__name__})."
+            ) from exc
 
-    def validate_token(self, token: Union[str, Dict[str, Any]], required_scope: Optional[str] = None) -> Dict[str, Any]:
+    def validate_token(self, token: str | dict[str, Any], required_scope: str | None = None) -> dict[str, Any]:
         """
         Proxy-facing entry point. Returns the validated claims, or raises TokenValidationError.
         A str is treated as a raw JWT and signature-verified; a dict is treated as
@@ -76,7 +80,7 @@ class PoPTokenValidator:
         self.validate_token_claims(claims, required_scope or self.default_scope)
         return claims
 
-    def validate_token_claims(self, claims: Dict[str, Any], required_scope: Optional[str]) -> bool:
+    def validate_token_claims(self, claims: dict[str, Any], required_scope: str | None) -> bool:
         """
         Validates JWT claims against Zero-Trust Non-Human Identity standards.
         """
@@ -102,17 +106,23 @@ class PoPTokenValidator:
         # 3. Audience Validation
         aud = claims.get("aud")
         if aud != self.expected_audience:
-            raise TokenValidationError(f"Token Security Error: Invalid audience '{aud}'. Expected '{self.expected_audience}'.")
+            raise TokenValidationError(
+                f"Token Security Error: Invalid audience '{aud}'. Expected '{self.expected_audience}'."
+            )
 
         # 4. Proof-of-Possession (cnf) Key-Binding Claim Check (RFC 7800)
         cnf = claims.get("cnf")
         if not cnf or "jwk" not in cnf:
-            raise TokenValidationError("Token Security Error: Missing required Proof-of-Possession (cnf) confirmation claim.")
+            raise TokenValidationError(
+                "Token Security Error: Missing required Proof-of-Possession (cnf) confirmation claim."
+            )
 
         # 5. Fine-Grained Scope Verification
         if required_scope:
             scopes = claims.get("scp", "").split()
             if required_scope not in scopes:
-                raise TokenValidationError(f"Token Security Error: Missing required scope '{required_scope}'. Granted: {scopes}")
+                raise TokenValidationError(
+                    f"Token Security Error: Missing required scope '{required_scope}'. Granted: {scopes}"
+                )
 
         return True

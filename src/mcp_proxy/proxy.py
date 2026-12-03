@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 logger = logging.getLogger("SecureMCPProxy")
 if not logger.handlers:
@@ -20,15 +20,16 @@ if not logger.handlers:
 
 class SecurityPolicyViolation(Exception):
     """Raised when an incoming MCP request violates security or policy constraints."""
+
     pass
 
 
 class SecureMCPProxy:
     DANGEROUS_PATTERNS = [
-        re.compile(r"[\x00\r\n]"),                  # Null bytes & CRLF injection
-        re.compile(r"[;&|`$><]"),                   # Command chaining / shell execution
-        re.compile(r"\.\./|\.\.\\"),                # Path traversal
-        re.compile(r"^-{1,2}[a-zA-Z0-9]"),          # Leading dash argument flags (CWE-88 argument injection)
+        re.compile(r"[\x00\r\n]"),  # Null bytes & CRLF injection
+        re.compile(r"[;&|`$><]"),  # Command chaining / shell execution
+        re.compile(r"\.\./|\.\.\\"),  # Path traversal
+        re.compile(r"^-{1,2}[a-zA-Z0-9]"),  # Leading dash argument flags (CWE-88 argument injection)
     ]
 
     ALLOWED_TOOLS = {
@@ -39,7 +40,15 @@ class SecureMCPProxy:
     def __init__(self, token_validator=None):
         self.token_validator = token_validator
 
-    def _emit_telemetry(self, event_type: str, tool_name: Optional[str], status: str, caller_id: str, latency_ms: float, details: Optional[str] = None):
+    def _emit_telemetry(
+        self,
+        event_type: str,
+        tool_name: str | None,
+        status: str,
+        caller_id: str,
+        latency_ms: float,
+        details: str | None = None,
+    ):
         """Emits structured JSON telemetry compatible with Datadog & SIEM ingestion."""
         telemetry_event = {
             "timestamp": time.time(),
@@ -66,7 +75,7 @@ class SecureMCPProxy:
             for item in params:
                 self._validate_arguments(item)
 
-    def handle_request(self, raw_json_rpc: str, auth_token: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def handle_request(self, raw_json_rpc: str, auth_token: str | dict[str, Any] | None = None) -> dict[str, Any]:
         start_time = time.time()
         caller_id = auth_token.get("sub", "anonymous") if isinstance(auth_token, dict) else "anonymous"
         tool_name = None
@@ -76,7 +85,7 @@ class SecureMCPProxy:
             try:
                 payload = json.loads(raw_json_rpc)
             except (json.JSONDecodeError, TypeError) as exc:
-                raise SecurityPolicyViolation(f"Invalid JSON payload: {str(exc)}")
+                raise SecurityPolicyViolation(f"Invalid JSON payload: {exc!s}") from exc
 
             if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
                 raise SecurityPolicyViolation("Malformed JSON-RPC 2.0 structure")
@@ -92,7 +101,7 @@ class SecureMCPProxy:
             try:
                 claims = self.token_validator.validate_token(auth_token)
             except Exception as exc:  # validator errors are policy blocks, never crashes
-                raise SecurityPolicyViolation(f"Token validation failed: {exc}")
+                raise SecurityPolicyViolation(f"Token validation failed: {exc}") from exc
             if not claims:
                 raise SecurityPolicyViolation("Token failed signature/TTL/claims validation")
             if not isinstance(claims, dict):
@@ -114,11 +123,7 @@ class SecureMCPProxy:
             latency_ms = (time.time() - start_time) * 1000
             self._emit_telemetry("mcp_tool_execution", tool_name, "ALLOWED", caller_id, latency_ms)
 
-            return {
-                "jsonrpc": "2.0",
-                "result": {"status": "success", "executed_tool": tool_name},
-                "id": req_id
-            }
+            return {"jsonrpc": "2.0", "result": {"status": "success", "executed_tool": tool_name}, "id": req_id}
 
         except SecurityPolicyViolation as e:
             latency_ms = (time.time() - start_time) * 1000
@@ -126,5 +131,5 @@ class SecureMCPProxy:
             return {
                 "jsonrpc": "2.0",
                 "error": {"code": -32000, "message": str(e)},
-                "id": payload.get("id") if isinstance(payload, dict) else None
+                "id": payload.get("id") if isinstance(payload, dict) else None,
             }

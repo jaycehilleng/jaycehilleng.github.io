@@ -1,0 +1,24 @@
+# Tool configuration for the Python quality gate (issue #26).
+# Scope: src/ (the MCP proxy and the NHI token validator). Labs scripts are not gated yet.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+include = ["src/**/*.py"]
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I import order, B bugbear, UP pyupgrade
+select = ["E", "W", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.11"
+# Strictness level: "standard" (Pyright's default). Strict mode would require
+# full annotations on test doubles and is deferred until the runtime API settles.
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
