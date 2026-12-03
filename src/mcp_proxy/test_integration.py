@@ -12,7 +12,16 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from jwt.utils import base64url_encode
 
 from src.identity.token_validator import PoPTokenValidator
+from src.mcp_proxy.opa_client import PolicyDecision
 from src.mcp_proxy.proxy import SecureMCPProxy
+
+
+class AllowAllPolicy:
+    """These tests cover the validator path; the real OPA path is in test_opa_integration.py."""
+
+    def decide(self, policy_input):
+        return PolicyDecision(allow=True)
+
 
 AUDIENCE = "https://mcp.internal.identity"
 
@@ -32,7 +41,7 @@ class TestProxyWithRealValidator(unittest.TestCase):
             algorithms=["ES256"],
             default_scope="agent:read",
         )
-        self.proxy = SecureMCPProxy(token_validator=self.validator)
+        self.proxy = SecureMCPProxy(token_validator=self.validator, policy_client=AllowAllPolicy())
 
     def _claims(self, **overrides):
         now = int(time.time())

@@ -55,7 +55,7 @@ jobs:
       env:
         PYTHONPATH: .
       run: |
-        python -m pytest src/mcp_proxy/test_proxy.py -v
+        python -m pytest src/mcp_proxy/test_proxy.py src/mcp_proxy/test_opa_client.py -v
 
     - name: Run NHI Token Validator Unit Tests
       env:
@@ -68,6 +68,34 @@ jobs:
         PYTHONPATH: .
       run: |
         python -m pytest src/mcp_proxy/test_integration.py -v
+
+    # OPA sidecar: pinned image, policy file mounted read-only. The policy uses
+    # pre-1.0 Rego syntax, hence --v0-compatible.
+    - name: Run Rego policy unit tests (opa test)
+      run: |
+        docker run --rm -v "$PWD/src/identity/policies:/policies:ro" \
+          openpolicyagent/opa:1.22.0 test --v0-compatible -v /policies
+
+    - name: Start OPA sidecar
+      run: |
+        docker run -d --name opa -p 127.0.0.1:8181:8181 \
+          -v "$PWD/src/identity/policies/mcp_tool_policy.rego:/policies/mcp_tool_policy.rego:ro" \
+          openpolicyagent/opa:1.22.0 run --server --addr 0.0.0.0:8181 --v0-compatible \
+          /policies/mcp_tool_policy.rego
+        for _ in $(seq 1 30); do
+          if curl -fsS http://127.0.0.1:8181/health; then exit 0; fi
+          sleep 1
+        done
+        docker logs opa
+        exit 1
+
+    - name: Run Proxy + real OPA integration tests
+      env:
+        PYTHONPATH: .
+        OPA_URL: http://127.0.0.1:8181
+        REQUIRE_OPA: "1"
+      run: |
+        python -m pytest src/mcp_proxy/test_opa_integration.py -v
     - name: Run OpenClaw IR Drill Harness Unit Tests
       run: |
         python -m pytest labs/openclaw/ir-drill/test_ir_drill.py -v
