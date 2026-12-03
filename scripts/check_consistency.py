@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__"}
+SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".terraform"}
 IDENTIFIER_SCOPES = ("docs", "labs", "README.md", "ARCHITECTURE.md", "SECURITY.md")
 
 ALLOWED_NETWORKS = [
