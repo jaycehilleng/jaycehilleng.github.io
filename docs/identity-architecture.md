@@ -38,7 +38,7 @@ sequenceDiagram
 | :--- | :--- | :--- | :--- |
 | **Identity Delegation** | Entra workload identity (user-assigned managed identity today; Entra Agent ID registration and federated credential designed) | No client secrets stored in agent containers | **Implemented** (managed identity, `iac/azure/entra-agent-identity.bicep`); **Designed** (Agent ID + federation) |
 | **Signature Verification** | ES256 JWT verification with an explicit algorithm allow-list | Forged, tampered, and unsigned (`alg: none`) tokens rejected | **Implemented** |
-| **Token Binding** | RFC 7800 `cnf` confirmation claim required | Token must be bound to a key | **Implemented** (claim required); **Designed**: per-request DPoP proof (RFC 9449) |
+| **Token Binding** | `cnf` confirmation claim required (RFC 7800 `jwk` or RFC 9449 `jkt`) | Token must be bound to a key | **Implemented** (claim required; per-request DPoP proof verification, RFC 9449) |
 | **Temporal Scoping** | Max TTL 900 s (15 min), `exp`/`nbf` enforced | Limits a stolen token's useful life | **Implemented** |
 | **Least Privilege** | Required scope per tool call, plus tool-level RBAC in the proxy | Agents only hold what the target tool needs | **Implemented** |
 
@@ -53,7 +53,7 @@ sequenceDiagram
 ### 2. Token Validation (`src/identity/token_validator.py`)
 * Raw JWTs are signature-verified with the configured public key and algorithm allow-list, then checked for audience, expiry, not-before, maximum TTL, scope, and the `cnf` claim.
 * Claims already verified upstream (for example by APIM `validate-jwt`) receive the same claims-level checks.
-* **Designed:** verify a DPoP proof on each request, signed by the key in `cnf`, so an intercepted token cannot be replayed without that private key.
+* **Implemented:** `validate_dpop_request` verifies the DPoP proof sent with each request: signed by the key in `cnf`, bound to the method, URL and access token, fresh (`iat`), and not replayed (`jti`), so an intercepted token cannot be used without that private key. Server nonces are not implemented.
 
 ---
 
@@ -61,5 +61,5 @@ sequenceDiagram
 
 * **Confused Deputy:** a lower-privilege agent cannot invoke higher-tier tools, because each call requires the tool's scope and an allowed role. *(Implemented)*
 * **Token Forgery / Tampering:** tokens not signed by the trusted key, or modified after signing, are rejected. *(Implemented)*
-* **Token Replay:** short TTL limits the replay window today; DPoP proof verification closes it. *(TTL implemented; DPoP designed)*
-* **Excessive Agency:** tool allow-list, scopes, and default-deny Rego policy constrain what any agent can execute. *(Allow-list and scopes implemented; OPA sidecar evaluation designed)*
+* **Token Replay:** short TTL limits the replay window today; DPoP proof verification closes it. *(Implemented)*
+* **Excessive Agency:** tool allow-list, scopes, and default-deny Rego policy constrain what any agent can execute. *(Implemented)*
