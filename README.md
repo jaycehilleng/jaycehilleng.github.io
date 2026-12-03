@@ -11,8 +11,8 @@ Welcome to my principal-level engineering workspace and public security research
 ---
 ### Architecture & Security Governance Highlights
 - **Agentic AI Defense:** Hardened Model Context Protocol (MCP) proxy with recursive parameter sanitization; runtime boundary isolation (gVisor / Wasm) is designed, not yet implemented.
-- **Enterprise IAM & Trust:** RFC 7800 Proof-of-Possession token validation, least-privilege App-to-App (A2A) authorization, and Policy-Based Access Control (PBAC) designed to be decoupled through an OPA sidecar (wiring is next).
-- **Policy-as-Code (PaC):** Declarative OPA/Rego default-deny policy ([`src/identity/policies/mcp_tool_policy.rego`](./src/identity/policies/mcp_tool_policy.rego)) authored to decouple authorization from execution runtimes (OPA sidecar wiring is next).
+- **Enterprise IAM & Trust:** RFC 7800 Proof-of-Possession token validation, least-privilege App-to-App (A2A) authorization, and Policy-Based Access Control (PBAC) decoupled through an OPA sidecar that the proxy asks on every tool call (fails closed).
+- **Policy-as-Code (PaC):** Declarative OPA/Rego default-deny policy ([`src/identity/policies/mcp_tool_policy.rego`](./src/identity/policies/mcp_tool_policy.rego)) enforced through an OPA sidecar, decoupling authorization from execution runtimes.
 - **Threat Modeling & Auditability:** Formal STRIDE threat mitigation matrix, 3-tier Trust Boundary architecture, and SIEM/APM telemetry integration for banking-grade traceability.
 
 ---
@@ -34,9 +34,9 @@ This workspace evaluates, audits, and extends enterprise reference architectures
 
 | Project / Module | Focus Area | Tech Stack | Status |
 | :--- | :--- | :--- | :--- |
-| [MCP Security Proxy](./src/mcp_proxy/) | `SecureMCPProxy`: policy enforcement point for MCP tool calls — JSON-RPC 2.0 validation, signature-verified caller identity, tool-level RBAC, recursive argument sanitization (CWE-88, path traversal, command chaining), structured security telemetry. Upstream forwarding to MCP servers is next. | Python, pytest | **Implemented · tests passing in CI** |
+| [MCP Security Proxy](./src/mcp_proxy/) | `SecureMCPProxy`: policy enforcement point for MCP tool calls — JSON-RPC 2.0 validation, signature-verified caller identity, tool-level RBAC, recursive argument sanitization (CWE-88, path traversal, command chaining), an OPA policy decision on every tool call (fails closed if OPA is unreachable or unclear), structured security telemetry. Upstream forwarding to MCP servers is next. | Python, pytest | **Implemented · tests passing in CI** |
 | [NHI Token Validator](./src/identity/) | `PoPTokenValidator`: ES256 JWT signature verification (explicit algorithm allow-list, rejects `alg: none`), audience, TTL, agent scopes, and RFC 7800 `cnf` key-binding claim. Per-request DPoP proof verification (RFC 9449) is next. | Python, PyJWT, pytest | **Implemented · tests passing in CI** |
-| [Tool Authorization Policy](./src/identity/policies/mcp_tool_policy.rego) | Default-deny OPA/Rego policy: PoP-validated caller, scope-gated read tools, elevated scope + tenant match for write tools. | OPA / Rego | **Implemented** (policy authored; OPA sidecar wiring is next) |
+| [Tool Authorization Policy](./src/identity/policies/mcp_tool_policy.rego) | Default-deny OPA/Rego policy: PoP-validated caller, scope-gated read tools, elevated scope + tenant match for write tools. Enforced by `SecureMCPProxy` through an OPA sidecar. | OPA / Rego | **Implemented · `opa test` and real-OPA integration tests passing in CI** |
 | [Azure Control Plane IaC](./iac/azure/) | Agent managed identity (Entra Agent ID federation designed), APIM inspection policy, and KQL audit queries for the runtime. | Azure Bicep, APIM, KQL | **Implemented** |
 | [AI Gateway Audit Spec](./docs/architecture-spec.md) | Technical critique and zero-trust extension design for central AI control planes. | Azure Bicep, APIM Policies, MCP | **Complete** |
 | [Agent Runtime Hardening (OpenClaw)](./docs/case-studies/openclaw-agent-hardening.md) | Hands-on build, attack and hardening of a self-learning agent: non-sudo identity, hardened systemd, read-only config and skill roots, UID-scoped egress allowlist, human approval. Includes a Day 2 upgrade runbook and NIST SP 800-53 control mapping. | Linux, systemd, nftables, Azure | **Complete · re-validated on 2026.11.4** |

@@ -2,20 +2,40 @@
 Unit tests for SecureMCPProxy validation, RBAC, and parameter injection defense.
 """
 
+import json
 import unittest
 from unittest.mock import MagicMock
 
+from src.mcp_proxy.opa_client import PolicyDecision, PolicyEngineError
 from src.mcp_proxy.proxy import SecureMCPProxy
+
+
+class FakePolicy:
+    """Stands in for the OPA sidecar: returns a fixed decision and records each input."""
+
+    def __init__(self, decision=None, error=None):
+        self.decision = decision or PolicyDecision(allow=True)
+        self.error = error
+        self.inputs = []
+
+    def decide(self, policy_input):
+        self.inputs.append(policy_input)
+        if self.error:
+            raise self.error
+        return self.decision
 
 
 class TestSecureMCPProxy(unittest.TestCase):
     def setUp(self):
         self.mock_validator = MagicMock()
         self.mock_validator.validate_token.return_value = True
-        self.proxy = SecureMCPProxy(token_validator=self.mock_validator)
+        self.policy = FakePolicy()
+        self.proxy = SecureMCPProxy(token_validator=self.mock_validator, policy_client=self.policy)
         self.valid_token = {
             "sub": "agent-service-account-01",
             "role": "principal_architect",
+            "scp": "agent:read",
+            "tid": "tenant-a",
             "cnf": {"jwk": {"kty": "EC"}},
         }
 
@@ -66,6 +86,60 @@ class TestSecureMCPProxy(unittest.TestCase):
             res = self.proxy.handle_request(req, auth_token=self.valid_token)
             self.assertIn("error", res)
             self.assertIn("Dangerous parameter pattern detected", res["error"]["message"])
+
+    # --- OPA decision (issue #27) ---
+
+    READ_REQ = '{"jsonrpc": "2.0", "method": "read_telemetry", "params": {"cluster_id": "us-east-1"}, "id": 6}'
+
+    def test_policy_input_shape(self):
+        self.proxy.handle_request(self.READ_REQ, auth_token=self.valid_token)
+        self.assertEqual(
+            self.policy.inputs[0],
+            {
+                "action": "tools/call",
+                "tool_name": "read_telemetry",
+                "tool_type": "read",
+                "token": {
+                    "sub": "agent-service-account-01",
+                    "pop_valid": True,
+                    "scopes": ["agent:read"],
+                    "tenant_id": "tenant-a",
+                },
+            },
+        )
+
+    def test_missing_tenants_are_left_out_of_policy_input(self):
+        token = {k: v for k, v in self.valid_token.items() if k != "tid"}
+        self.proxy.handle_request(self.READ_REQ, auth_token=token)
+        sent = self.policy.inputs[0]
+        self.assertNotIn("tenant_id", sent["token"])
+        self.assertNotIn("target_tenant_id", sent)
+
+    def test_policy_deny_blocks_with_reason(self):
+        self.policy.decision = PolicyDecision(allow=False, reason="INSUFFICIENT_SCOPE_OR_TENANT_MISMATCH")
+        res = self.proxy.handle_request(self.READ_REQ, auth_token=self.valid_token)
+        self.assertIn("error", res)
+        self.assertIn("INSUFFICIENT_SCOPE_OR_TENANT_MISMATCH", res["error"]["message"])
+
+    def test_policy_engine_error_fails_closed_with_telemetry(self):
+        self.policy.error = PolicyEngineError("OPA unreachable: URLError")
+        with self.assertLogs("SecureMCPProxy", level="INFO") as logs:
+            res = self.proxy.handle_request(self.READ_REQ, auth_token=self.valid_token)
+        self.assertIn("Policy engine unavailable", res["error"]["message"])
+        events = [json.loads(line.split(":", 2)[2]) for line in logs.output]
+        self.assertEqual(events[0]["event_type"], "mcp_policy_engine_error")
+        self.assertEqual(events[0]["status"], "FAIL_CLOSED")
+        self.assertEqual(events[1]["status"], "BLOCKED")
+
+    def test_no_policy_client_fails_closed(self):
+        proxy = SecureMCPProxy(token_validator=self.mock_validator)
+        res = proxy.handle_request(self.READ_REQ, auth_token=self.valid_token)
+        self.assertIn("no policy decision point configured", res["error"]["message"])
+
+    def test_policy_not_consulted_when_local_checks_block(self):
+        req = '{"jsonrpc": "2.0", "method": "read_telemetry", "params": {"q": "a; ls"}, "id": 7}'
+        self.proxy.handle_request(req, auth_token=self.valid_token)
+        self.assertEqual(self.policy.inputs, [])
 
 
 if __name__ == "__main__":
