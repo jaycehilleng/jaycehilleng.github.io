@@ -1,0 +1,99 @@
+name: Terraform
+
+# Static checks for the OpenClaw lab Terraform. Nothing here plans against or
+# applies to Azure: there are no cloud credentials in this workflow.
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+env:
+  TF_DIR: labs/openclaw/terraform
+  TF_VERSION: 1.17.2
+  # SHA-256 of terraform_1.17.2_linux_amd64.zip, taken from HashiCorp's
+  # SHA256SUMS file after checking its signature with HashiCorp's release key.
+  TF_SHA256: e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b
+  # bridgecrew/checkov:3.4.5 (released Nov 12, 2026) pinned by digest, so the
+  # scanner and its dependencies can't change under the same tag. The image's
+  # default entrypoint is its GitHub Action wrapper; the steps call checkov directly.
+  CHECKOV_VERSION: 3.4.5
+  CHECKOV_IMAGE: bridgecrew/checkov@sha256:122602cf32cc72286155d39f1f234b7b594818f7b8d7fdf490701620e521368b
+
+jobs:
+  terraform:
+    name: Terraform fmt, validate, test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Terraform (pinned, checksum verified)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLo terraform.zip \
+            "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
+          echo "${TF_SHA256}  terraform.zip" | sha256sum -c -
+          mkdir -p bin
+          unzip -q terraform.zip terraform -d bin
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: terraform fmt
+        working-directory: ${{ env.TF_DIR }}
+        run: terraform fmt -check -recursive -diff
+
+      # -lockfile=readonly fails if the provider doesn't match the committed checksums.
+      - name: terraform init (no backend)
+        working-directory: ${{ env.TF_DIR }}
+        run: terraform init -backend=false -lockfile=readonly -input=false
+
+      - name: terraform validate
+        working-directory: ${{ env.TF_DIR }}
+        run: terraform validate -no-color
+
+      # Plan-only tests against a mocked provider: no credentials, no Azure calls.
+      - name: terraform test
+        working-directory: ${{ env.TF_DIR }}
+        run: terraform test -no-color
+
+  checkov:
+    name: Checkov security scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Every suppression must say why: `#checkov:skip=<ID>:<reason>`.
+      - name: Reject suppressions without a reason
+        run: |
+          if grep -rnE '(#|//)[[:space:]]*checkov:skip=[A-Za-z0-9_]+[[:space:]]*:?[[:space:]]*$' "$TF_DIR"; then
+            echo "::error::Every checkov:skip needs a written reason after the check ID."
+            exit 1
+          fi
+
+      - name: Check scanner version
+        run: |
+          got="$(docker run --rm --network none --entrypoint checkov "$CHECKOV_IMAGE" --version)"
+          echo "Checkov ${got}"
+          test "$got" = "$CHECKOV_VERSION"
+
+      # Read-only mount, no network: the scan can't change the tree or call out.
+      # A failed check fails the job; skipped checks print with their reasons.
+      - name: Run Checkov on the lab Terraform
+        run: |
+          set -o pipefail
+          docker run --rm --network none --entrypoint checkov \
+            -v "$PWD:/repo:ro" -w /repo "$CHECKOV_IMAGE" \
+            --directory "$TF_DIR" \
+            --framework terraform secrets \
+            --skip-download \
+            --compact \
+            | tee checkov.txt
+          {
+            echo '### Checkov results'
+            echo '```'
+            grep -E '^(terraform|secrets) scan results|^Passed checks|^Check: |SKIPPED|FAILED|Suppress comment' checkov.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

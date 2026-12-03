@@ -2,7 +2,7 @@
 
 Infrastructure as code for the [OpenClaw lab](../README.md), so the lab can be rebuilt and reviewed instead of configured by hand in the portal.
 
-It pins versions, records the state decision, and defines the lab network and the hardened agent VM. CI scanning and the full runbook follow in the rest of the milestone (#33, #34).
+It pins versions, records the state decision, defines the lab network and the hardened agent VM, and is checked and security-scanned in CI. The full runbook follows in #34.
 
 ## Files
 
@@ -106,3 +106,25 @@ terraform test
 ```
 
 `-lockfile=readonly` makes `init` fail if the downloaded provider doesn't match the committed checksums. `terraform test` plans against a mocked provider: no credentials, no Azure calls. It checks that the NSG holds only the two intended rules, that nothing allows the Control UI port, and that wide admin sources are rejected. For the VM it decodes the rendered cloud-init and checks that password login is off, the agent user is locked with no sudo, the three config files land byte for byte, the firewall unit is enabled, the model API pin is in place and every read-only directory is created.
+
+## CI
+
+[`.github/workflows/terraform.yml`](../../../.github/workflows/terraform.yml) runs on every pull request and push to `main`. It never plans against or applies to Azure, and holds no cloud credentials.
+
+| Job | What it checks |
+| --- | --- |
+| Terraform fmt, validate, test | Terraform 1.17.2 from HashiCorp's release site, checksum pinned; `fmt -check`, `init -backend=false -lockfile=readonly`, `validate`, `test` |
+| Checkov security scan | Checkov 3.4.5, container image pinned by digest, run with no network on a read-only copy of the repo; Terraform and secrets checks fail the job on any finding |
+
+Every finding is fixed or suppressed in the code with a written reason, and CI rejects a suppression with no reason. To run the scan locally:
+
+```bash
+pip install checkov==3.4.5
+checkov -d labs/openclaw/terraform --framework terraform secrets --skip-download
+```
+
+Current suppressions:
+
+| Check | Resource | Reason |
+| --- | --- | --- |
+| `CKV_AZURE_119` (NIC has a public IP) | `azurerm_network_interface.agent` | The lab's admin path is SSH to this address. The NSG allows only TCP 22 from one /32 and denies all other inbound; Bastion is out of scope for the lab |

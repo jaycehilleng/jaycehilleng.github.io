@@ -53,6 +53,7 @@ resource "azurerm_public_ip" "agent" {
 }
 
 resource "azurerm_network_interface" "agent" {
+  #checkov:skip=CKV_AZURE_119:Lab admin path is SSH to this public IP, NSG allows only TCP 22 from one /32; Bastion is out of scope for the lab
   name                = "nic-${var.name_prefix}-agent"
   location            = azurerm_resource_group.lab.location
   resource_group_name = azurerm_resource_group.lab.name
