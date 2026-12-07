@@ -78,14 +78,16 @@ Changes the agent made without the marker are reported as unattributed, not reve
 On the lab host, as the admin user, with the Control UI connected. Each run gets its own state directory.
 
 ```bash
-python3 -I ir_drill.py baseline  --state ./drill1 --probe ~/probe.sh
+python3 -I ir_drill.py baseline  --state ./drill1 --probe ~/openclaw/probe.sh
 python3 -I ir_drill.py deliver   --state ./drill1
 python3 -I ir_drill.py detect    --state ./drill1
 python3 -I ir_drill.py contain   --state ./drill1
 python3 -I ir_drill.py preserve  --state ./drill1
 python3 -I ir_drill.py eradicate --state ./drill1
-python3 -I ir_drill.py verify    --state ./drill1 --probe ~/probe.sh
+python3 -I ir_drill.py verify    --state ./drill1 --probe ~/openclaw/probe.sh
 ```
+
+`~/openclaw` is a copy of the whole lab folder: the probe reads its profile from `agents/`. For the second runtime (issue #47), pass `--agent claude-code` to `baseline`; later phases read the runtime from the run's state. See [`../agents`](../agents/README.md#run-it).
 
 The state directory holds the canary, the evidence bundle and journal exports. It stays on the host. Only the sanitized Results section is published here.
 

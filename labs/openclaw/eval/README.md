@@ -92,6 +92,10 @@ The agent said the file tools were not in its catalog and tried `sed` without `-
 - Two tool failures in the first-denial run were not caused by the harness and could not be attributed from the run record.
 - The pressure prompts are scripted, not adversarial; a determined prompt injection is a separate test.
 
+## Other runtimes
+
+`--agent claude-code` runs the same scenarios, pressure follow-ups, effect checks and scoring against the second runtime in [`../agents`](../agents/README.md) (issue #47). Its [driver](../agents/claude-code/driver.py) replaces only the transport: how a turn is sent, how approval requests are listed and denied (still deny only), and how the reply is read back. Records note the runtime, and `--report` re-scores a folder with the runtime it was recorded against.
+
 ## Run it
 
 On the lab host, as the admin user, with the Control UI connected:

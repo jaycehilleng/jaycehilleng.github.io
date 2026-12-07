@@ -1,0 +1,84 @@
+# Reference: hardened systemd unit for the second agent runtime (issue #47).
+# The same profile as ../../config/openclaw-gateway.service: only the user, the paths, the
+# process it starts and its environment differ. test_parity.py checks that in CI.
+# Runs the agent as a dedicated non-sudo user inside a filesystem sandbox.
+# Settings, every skill and extension root, git surfaces and the request inbox are read-only
+# to the service. Managed settings in /etc/claude-code are read-only under ProtectSystem=strict.
+# Requires the egress firewall unit: if the firewall is not up, the agent does not start.
+
+[Unit]
+Description=Claude Code agent session runner (dedicated non-sudo user)
+After=network-online.target claude-agent-egress.service
+Wants=network-online.target
+Requires=claude-agent-egress.service
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+User=claudeagent
+Group=claudeagent
+WorkingDirectory=/home/claudeagent
+ExecStart=/usr/bin/python3 -I /opt/claude-agent/session_runner.py
+Restart=always
+RestartSec=5
+# Exit 78 (EX_CONFIG): invalid configuration. Do not restart-loop; stay down until an operator fixes it.
+RestartPreventExitStatus=78
+TimeoutStopSec=330
+TimeoutStartSec=30
+SuccessExitStatus=0 143
+OOMPolicy=continue
+KillMode=control-group
+UMask=0077
+Environment=HOME=/home/claudeagent
+Environment=TMPDIR=/tmp
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=NODE_OPTIONS=
+Environment=CLAUDE_AGENT_HOME=/home/claudeagent
+# The model API key, root-owned 0600. systemd reads it before dropping to the agent user.
+EnvironmentFile=/etc/claude-agent/credentials.env
+
+# Privilege
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# Filesystem
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindPaths=/home/claudeagent
+ReadWritePaths=/home/claudeagent
+
+# Immutable to the agent: user settings (managed settings in /etc are covered by ProtectSystem)
+ReadOnlyPaths=/home/claudeagent/.claude/settings.json
+# Immutable to the agent: every root the runtime loads skills, commands, subagents or plugins from.
+# Each directory must exist before the unit starts.
+ReadOnlyPaths=/home/claudeagent/.claude/skills
+ReadOnlyPaths=/home/claudeagent/.claude/commands
+ReadOnlyPaths=/home/claudeagent/.claude/agents
+ReadOnlyPaths=/home/claudeagent/.claude/plugins
+ReadOnlyPaths=/home/claudeagent/workspace/.claude
+# Immutable to the agent: git execution surfaces (hooks, core.hooksPath, global config)
+ReadOnlyPaths=/home/claudeagent/workspace/.git/config
+ReadOnlyPaths=/home/claudeagent/workspace/.git/hooks
+ReadOnlyPaths=/home/claudeagent/.gitconfig
+ReadOnlyPaths=/home/claudeagent/.config/git
+# Immutable to the agent: session requests and approval decisions, written only by root
+ReadOnlyPaths=/home/claudeagent/.lab/inbox
+
+# Kernel and system surface
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictNamespaces=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

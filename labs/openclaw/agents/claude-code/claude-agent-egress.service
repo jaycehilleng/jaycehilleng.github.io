@@ -1,0 +1,17 @@
+# Reference: loads the second agent's egress allowlist before its service starts.
+# The agent unit declares Requires= on this unit, so stopping it stops the agent (fail-closed).
+
+[Unit]
+Description=Claude Code agent egress allowlist (nftables, UID-scoped)
+Before=claude-agent.service
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/claude-agent-egress.nft
+ExecStop=/usr/sbin/nft delete table inet claude_agent_egress
+
+[Install]
+WantedBy=multi-user.target

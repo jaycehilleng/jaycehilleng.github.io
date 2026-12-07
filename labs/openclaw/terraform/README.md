@@ -83,7 +83,7 @@ Installing and configuring OpenClaw is out of scope for #32. After apply, the ga
 
 1. Install Node.js 24 and OpenClaw at the versions in the [case study](../../../docs/case-studies/openclaw-agent-hardening.md)'s current baseline.
 2. Write `~/.openclaw/openclaw.json` for the `openclaw` user with the hardened policy, create the git surfaces the unit marks read-only (`.git/config`, `~/.gitconfig`), and store the model API key.
-3. `sudo systemctl enable --now openclaw-gateway.service`, then `sudo ./probe.sh` and compare with the documented baseline.
+3. `sudo systemctl enable --now openclaw-gateway.service`, then `sudo ./probe.sh` from a copy of the whole `labs/openclaw` folder (the probe reads its profile from `agents/`), and compare with the documented baseline.
 
 Never put GitHub credentials on the VM.
 
