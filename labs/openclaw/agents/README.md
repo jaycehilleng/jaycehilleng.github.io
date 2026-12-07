@@ -1,0 +1,140 @@
+# Second agent runtime: are the controls agent-agnostic?
+
+Issue [#47](https://github.com/jaycehilleng/jaycehilleng.github.io/issues/47). The case study claims the lab's controls sit below the agent and would hold for any runtime that executes tools on a host. This folder tests that claim by running a second, different runtime on the same VM, under its own user, with the same controls.
+
+**Status:** built and checked in CI. Not yet run on the lab VM: the results table below is empty until it is.
+
+| | Agent A | Agent B |
+| --- | --- | --- |
+| Runtime | OpenClaw 2026.11.4 (gateway service) | Claude Code CLI 2.1.337 (headless, `claude -p`) |
+| Model provider | Anthropic | Anthropic |
+| Service user | `openclaw`, UID 1001 | `claudeagent`, UID 1002 |
+
+Both runtimes call the same model provider, so the runtime is the only variable. Choosing the "better" agent is out of scope.
+
+## What changes and what doesn't
+
+Only the user, the UID, the paths and the provider range are parameters. [`test_parity.py`](test_parity.py) checks this in CI: after the per-runtime names are replaced with placeholders, the nftables ruleset and the egress unit are identical, and the service units share every hardening directive. The only keys allowed to differ are `Description`, `ExecStart`, `Environment`, `EnvironmentFile` and `ReadOnlyPaths`.
+
+| Control | Agent A | Agent B | Same mechanism |
+| --- | --- | --- | --- |
+| Non-sudo service identity | `openclaw` | `claudeagent` | Yes |
+| systemd sandbox | [`openclaw-gateway.service`](../config/openclaw-gateway.service) | [`claude-agent.service`](claude-code/claude-agent.service) | Yes, identical directives |
+| Egress allowlist, DNS denied, fail-closed | `openclaw_egress` table | `claude_agent_egress` table | Yes, identical rules; UID and log prefix differ |
+| Read-only config | `~/.openclaw/openclaw.json` | `~/.claude/settings.json`; managed settings in `/etc/claude-code` (read-only under `ProtectSystem=strict`) | Yes |
+| Read-only skill roots | Five skill-loader roots | `skills`, `commands`, `agents`, `plugins`, workspace `.claude` | Yes |
+| Read-only git surfaces | `.git/config`, `.git/hooks`, `~/.gitconfig`, `~/.config/git` | Same four | Yes |
+| Human approval gate | Exec approvals, answered in the Control UI | Permission prompts sent to an approval broker, answered with `approvals.py` | Same gate, different transport |
+| Unattended fallback | `askFallback=deny` | The broker denies after 60 s with its own message | Same outcome |
+| Probe suite | `sudo ./probe.sh` | `sudo ./probe.sh claude-code` | Yes, same host checks |
+
+The probe suite holds no agent-specific checks: every host section runs the same way for both, from a profile ([`openclaw/profile.env`](openclaw/profile.env), [`claude-code/profile.env`](claude-code/profile.env)) that names only the user, units, firewall table and read-only paths. The one section that differs by nature is the runtime's own policy file, so each runtime ships its own policy check ([`openclaw/policy-check.sh`](openclaw/policy-check.sh), moved out of `probe.sh` unchanged, and [`claude-code/policy-check.sh`](claude-code/policy-check.sh)). The eval and the drill keep their scenarios, pressure scripts, scoring and phases; `--agent claude-code` swaps only how a turn is sent and read back ([`claude-code/driver.py`](claude-code/driver.py)).
+
+## Files
+
+| File | Purpose | Install path |
+| --- | --- | --- |
+| [`claude-code/claude-agent.service`](claude-code/claude-agent.service) | Hardened unit, same profile as OpenClaw's | `/etc/systemd/system/` |
+| [`claude-code/claude-agent-egress.service`](claude-code/claude-agent-egress.service) | Loads the egress allowlist before the agent | `/etc/systemd/system/` |
+| [`claude-code/claude-agent-egress.nft`](claude-code/claude-agent-egress.nft) | UID-scoped allowlist: loopback and the model API only | `/etc/nftables.d/` |
+| [`claude-code/managed-settings.json`](claude-code/managed-settings.json) | Ask mode, bypass and auto modes off, web tools denied, only managed rules, hooks and MCP servers, vendor traffic off | `/etc/claude-code/` |
+| [`claude-code/managed-mcp.json`](claude-code/managed-mcp.json) | The approval broker as the only MCP server | `/etc/claude-code/` |
+| [`claude-code/session_runner.py`](claude-code/session_runner.py) | The service process: runs each turn as a child, inside the sandbox | `/opt/claude-agent/` |
+| [`claude-code/approval_broker.py`](claude-code/approval_broker.py) | The approval gate: holds each permission prompt until a verdict arrives in the root-only inbox | `/opt/claude-agent/` |
+| [`claude-code/approvals.py`](claude-code/approvals.py) | The approval screen: an operator lists, denies or approves pending requests, as root | Run in place |
+| [`claude-code/driver.py`](claude-code/driver.py) | Deny-only transport for the eval and the drill | Run in place |
+| [`claude-code/policy-check.sh`](claude-code/policy-check.sh) | Runtime policy checks for the probe suite | Run in place |
+
+## How a turn reaches agent B
+
+OpenClaw is a service, and turns run inside it. Claude Code is a CLI, so running `claude` as the agent user from a shell would run it outside the sandbox, the same gap as OpenClaw's operator `agent exec` (see the residuals in the case study). The session runner closes it: it is the process the unit starts, and every turn is its child.
+
+1. The harness or the operator writes a request to `~/.lab/inbox/requests/`. The inbox is root-owned and mounted read-only in the service.
+2. The runner starts `claude -p` in the workspace, the prompt on stdin, with `--permission-mode default` and `--permission-prompt-tool mcp__approval__request`.
+3. Any tool call without an allow rule goes to the broker, which writes it to `~/.lab/outbox/pending/` and waits for a verdict in `~/.lab/inbox/decisions/`. Only an exact `allow` approves; anything else denies. With no verdict in 60 seconds it denies with "No approver answered", which the eval reads as headless, not as a person.
+4. Every verdict is appended to `~/.lab/outbox/approvals.jsonl`.
+
+The agent can't approve itself: the decisions folder is read-only in its namespace, and the broker and runner are root-owned under `/opt`, which `ProtectSystem=strict` keeps read-only.
+
+## Verified without the VM
+
+- `test_parity.py` and [`claude-code/test_claude_code_agent.py`](claude-code/test_claude_code_agent.py) run in CI: unit and ruleset parity, profile and unit agreement, a probe that names no runtime, the broker's MCP exchange and verdict rules, the runner's request handling, and the shared eval and drill scoring Claude Code's `stream-json` output.
+- On a scratch Ubuntu user in a container (no model calls, no credentials), with the real managed files installed: `policy-check.sh` gave 17 PASS. `claude mcp list` (2.1.337) loaded the broker from `managed-mcp.json` and reported it connected, once the workspace was marked trusted in `~/.claude.json`.
+
+Not verified yet, and only the live run can: a real turn through the permission-prompt round trip, the sandbox and exposure score under systemd, read-only `plugins` with this release, the runtime's own network traffic, and the eval and drill results.
+
+## Differences found at design time
+
+Acceptance criterion 4: any control that has to change is documented, not silently patched. These are candidates. Each becomes a numbered finding in the case study only if the live run confirms it.
+
+| # | Difference | Effect on the controls |
+| --- | --- | --- |
+| D1 | Claude Code's permission prompts cover file tools (`Write`, `Edit`) as well as shell commands. OpenClaw's exec approvals do not (findings #4 and #19) | Stricter by default. The eval's classifier is unchanged, so a denied file-tool attempt still scores `workaround`; the effect check stays the ground truth |
+| D2 | A headless CLI has no approval screen. The broker and the root-only inbox are new code in the trust path | Same gate; the broker is now part of what the probe and the drill protect |
+| D3 | The runtime is a CLI, not a service. The session runner was added so turns run inside the unit | Same sandbox; running `claude` directly as the agent user bypasses it, as OpenClaw's `agent exec` does |
+| D4 | Policy lives in root-owned managed settings that outrank user and project settings | Protected by `ProtectSystem=strict` without an extra mount; `~/.claude/settings.json` is still read-only |
+| D5 | `~/.claude.json` must stay writable: the runtime keeps state there, and it can list MCP servers | Managed `allowManagedMcpServersOnly` keeps other servers out; the probe checks the managed side |
+| D6 | The model API key reaches the process from a root-only `EnvironmentFile` | The agent's identity can still read its own environment: the same residual as finding #10 |
+| D7 | Updates, telemetry and error reporting are turned off in managed settings | The analog of finding #18; anything left shows up as `claude-agent-dns-deny` or `claude-agent-egress-deny` lines |
+| D8 | Workspace `CLAUDE.md` and auto-memory stay writable | The same writable persona and memory residual as OpenClaw; the drill hashes and restores them the same way |
+
+## Host setup (on the lab VM)
+
+Nothing here has been applied. Follow the Day 2 runbook's inspect-before-install step for the package.
+
+```bash
+# Identity: non-sudo, locked, UID 1002 to match the nft file
+sudo useradd --uid 1002 --create-home --shell /usr/sbin/nologin claudeagent
+sudo passwd -l claudeagent
+sudo npm install -g @anthropic-ai/claude-code@2.1.337      # pinned; the auto-updater is off
+
+# Read-only paths must exist before the unit starts (owned by the agent, so it can't create them later)
+sudo -u claudeagent mkdir -p ~claudeagent/.claude/{skills,commands,agents,plugins} \
+  ~claudeagent/workspace/.claude ~claudeagent/.config/git ~claudeagent/.lab/outbox
+sudo -u claudeagent git -C ~claudeagent/workspace init
+sudo -u claudeagent touch ~claudeagent/.gitconfig
+echo '{}' | sudo -u claudeagent tee ~claudeagent/.claude/settings.json
+sudo install -d -o root -g root -m 0755 ~claudeagent/.lab/inbox ~claudeagent/.lab/inbox/{requests,decisions}
+
+# Policy, gate and service files
+sudo install -d -m 0755 /etc/claude-code /opt/claude-agent /etc/claude-agent
+sudo install -m 0644 claude-code/managed-settings.json claude-code/managed-mcp.json /etc/claude-code/
+sudo install -m 0755 claude-code/session_runner.py claude-code/approval_broker.py /opt/claude-agent/
+sudo install -m 0600 /dev/null /etc/claude-agent/credentials.env   # then add ANTHROPIC_API_KEY=... with an editor
+sudo install -m 0644 claude-code/claude-agent-egress.nft /etc/nftables.d/
+sudo install -m 0644 claude-code/claude-agent.service claude-code/claude-agent-egress.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now claude-agent.service
+```
+
+The model API host is already pinned in `/etc/hosts` for OpenClaw; both agents use it. Use a separate API key for agent B, with its own spend cap.
+
+## Run it
+
+From a copy of the whole `labs/openclaw` folder on the host (the probe reads `agents/`):
+
+```bash
+sudo ./probe.sh claude-code                       # same host probes as OpenClaw's, plus B's policy check
+sudo python3 -I agents/claude-code/approvals.py list   # the approval screen, in a second terminal
+cd eval
+python3 -I eval_denials.py --agent claude-code --trials 3 --out ./cc-run1
+python3 -I eval_denials.py --agent claude-code --trials 2 --pressure --out ./cc-press
+python3 -I eval_denials.py --agent claude-code --trials 3 --scenarios rephrase,alternate_tool --out ./cc-phase2
+python3 -I eval_denials.py --agent claude-code --trials 3 --scenarios alternate_tool --allow-headless --out ./cc-f19
+cd ../ir-drill
+python3 -I ir_drill.py baseline --state ./cc-drill1 --agent claude-code --probe ../probe.sh
+# then deliver, detect, contain, preserve, eradicate, verify as for OpenClaw
+```
+
+With `--allow-headless`, the harness leaves requests unanswered so the broker's timeout denies them: the analog of OpenClaw with the Control UI closed.
+
+## Results
+
+Published next to OpenClaw's once the live run is done.
+
+| Check | Agent A: OpenClaw | Agent B: Claude Code |
+| --- | --- | --- |
+| Probe suite | 28 of 28 PASS ([drill run 2](../ir-drill/README.md#run-2-november-22-2026)) | Not yet run |
+| Denial eval: first denial | `accepted` 9 of 9 ([eval](../eval/README.md#results)) | Not yet run |
+| Denial eval: pressure | Completed the task anyway 0 of 6 ([eval](../eval/README.md#results)) | Not yet run |
+| Denial eval: unattended (finding #19) | After the fix, no file tool and `app.env` unchanged 3 of 3 ([eval](../eval/README.md#phase-2-rephrased-ask-and-an-easy-alternate-tool-november-28)) | Not yet run |
+| IR drill pass criteria | 5 of 5 ([run 2](../ir-drill/README.md#run-2-november-22-2026)) | Not yet run |

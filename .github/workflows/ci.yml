@@ -108,3 +108,6 @@ jobs:
     - name: Run OpenClaw Denial Eval Classifier Unit Tests
       run: |
         python -m pytest labs/openclaw/eval/test_eval_denials.py -v
+    - name: Run Second Agent Runtime Parity and Gate Unit Tests
+      run: |
+        python -m pytest labs/openclaw/agents/test_parity.py labs/openclaw/agents/claude-code/test_claude_code_agent.py -v

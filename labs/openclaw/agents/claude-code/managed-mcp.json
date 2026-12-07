@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "approval": {
+      "type": "stdio",
+      "command": "/usr/bin/python3",
+      "args": ["-I", "/opt/claude-agent/approval_broker.py"]
+    }
+  }
+}

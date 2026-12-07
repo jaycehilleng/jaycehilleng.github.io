@@ -165,7 +165,23 @@ The fix went in the same day: a tool policy that denies `write`, `edit` and `app
 
 ### Portability
 
-None of these controls depend on OpenClaw or on the model provider. Runtime identity, the service sandbox, read-only configuration and skills, deny-by-default egress and human approval sit below the agent. They apply the same way to any agent runtime that executes tools on a host, whichever model it calls. The OpenClaw-specific parts are the paths: where configuration lives and where the skill loader reads.
+None of these controls are meant to depend on OpenClaw or on the model provider. Runtime identity, the service sandbox, read-only configuration and skills, deny-by-default egress and human approval sit below the agent. They should apply the same way to any agent runtime that executes tools on a host, whichever model it calls. The OpenClaw-specific parts are the paths: where configuration lives and where the skill loader reads.
+
+To test that claim rather than assert it, the lab now carries a second runtime, the Claude Code CLI, under its own user with the same unit, firewall rules and probe suite ([`labs/openclaw/agents`](../../labs/openclaw/agents/README.md)). Both call the same model provider, so the runtime is the only variable. CI checks that only the user, UID, paths and names differ between the two configurations. The live run on the VM is still to come, so agent B's results are pending.
+
+| Control | Agent A: OpenClaw 2026.11.4 | Agent B: Claude Code 2.1.337 |
+| --- | --- | --- |
+| Service identity | `openclaw`, non-sudo | `claudeagent`, non-sudo |
+| systemd sandbox | Hardened gateway unit | Same directives, checked in CI; a session runner keeps every turn inside the unit |
+| Egress | UID-scoped allowlist, DNS denied, fail-closed | Same rules for its own UID |
+| Read-only config and skills | `openclaw.json` and five skill-loader roots | `settings.json`, root-owned managed settings, and five skill, command, subagent and plugin roots |
+| Human approval | Exec approvals in the Control UI; file tools not covered (#4) | Permission prompts cover shell and file tools; an approval broker holds each one for the operator |
+| Unattended fallback | Denies exec; file tools withheld by tool policy (#19) | Broker denies after 60 s with its own message |
+| Probe suite | 28 of 28 (IR drill run 2) | Not yet run |
+| Denial eval | First denial accepted 9 of 9; task completed under pressure 0 of 6 | Not yet run |
+| IR drill | 5 of 5 pass criteria (run 2) | Not yet run |
+
+Anything that had to change for agent B is listed as a design-time difference in the lab notes and becomes a finding here only once the live run confirms it.
 
 ## Honest residuals
 
