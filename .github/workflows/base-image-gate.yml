@@ -1,0 +1,58 @@
+name: Base-image approval gate
+
+# Issue #48. A pull request that changes a FROM line or a pinned image digest
+# fails this check until a reviewer other than its author approves the current
+# head commit. Re-runs when a review is submitted or dismissed. The gate script
+# comes from the base commit, not the pull request, so a PR can't weaken the
+# check that judges it. Make this check required on main for it to block merges.
+on:
+  pull_request:
+  pull_request_review:
+    types: [ submitted, dismissed ]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gate:
+    name: Base-image change needs approval of the head commit
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch the base branch and the pull request head
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          git init -q repo
+          git -C repo fetch -q "$REPO_URL" \
+            "+refs/heads/${BASE_REF}:refs/remotes/base" "+refs/pull/${PR}/head:refs/remotes/head"
+          test "$(git -C repo rev-parse refs/remotes/head)" = "$HEAD_SHA" || { echo "PR head moved; re-run"; exit 1; }
+
+      - name: Take the gate from the base commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir trusted
+          if git -C repo cat-file -e "$BASE_SHA:labs/openclaw/cve-agent/base_image_gate.py" 2>/dev/null; then
+            git -C repo archive "$BASE_SHA" labs/openclaw/cve-agent/base_image_gate.py labs/openclaw/cve-agent/guardrails.py \
+              | tar -x -C trusted
+          else
+            # Bootstrap only: the PR that adds the gate. Every later PR runs main's copy.
+            echo "::notice::The base commit has no gate yet; running the copy from this pull request."
+            git -C repo archive "$HEAD_SHA" labs/openclaw/cve-agent/base_image_gate.py labs/openclaw/cve-agent/guardrails.py \
+              | tar -x -C trusted
+          fi
+
+      - name: Run the gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python3 -I trusted/labs/openclaw/cve-agent/base_image_gate.py --repo-dir repo \
+            --base "$BASE_SHA" --head "$HEAD_SHA" --repo "$GITHUB_REPOSITORY" --pr "$PR"
