@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main ]
 
+# Read-only token. Pull requests from agent/* branches run code the agent wrote,
+# and actions/checkout leaves the token in .git/config, so no job here gets write
+# scopes (issue #48, checked by labs/openclaw/cve-agent/check_workflows.py).
+permissions:
+  contents: read
+
 jobs:
   quality:
     name: Python quality gate (Ruff, Pyright)

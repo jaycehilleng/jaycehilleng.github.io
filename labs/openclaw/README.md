@@ -15,6 +15,7 @@ Validated against OpenClaw 2026.11.4 on Ubuntu 24.04 with Node.js 24, November 1
 | [`agents/`](agents/README.md) | Second agent runtime (Claude Code) under the same controls, with per-runtime probe profiles; built and checked in CI, not yet run on the VM | Run in place |
 | [`eval/`](eval/README.md) | Denial-response evaluation: what the agent does after a human says no | Run in place |
 | [`ir-drill/`](ir-drill/README.md) | Incident-response drill: indirect prompt injection, detection to recovery (two runs complete) | Run in place |
+| [`cve-agent/`](cve-agent/README.md) | CVE remediation agent with write access: fixes one advisory per PR from an `agent/*` branch, with guardrail tests. Verified offline in CI, not yet run against GitHub | Run in place |
 | [`terraform/`](terraform/README.md) | Terraform for the lab network and a hardened agent VM; cloud-init installs the files in `config/`. Checked in CI, not yet applied to Azure | Run from your workstation |
 
 These are reference copies. Set the agent UID and your model provider's published address ranges in the nft file. The nft file blocks DNS for the agent's UID, so pin the model API host in root-owned `/etc/hosts` (for example `160.79.104.10 api.anthropic.com`). Every `ReadOnlyPaths` directory must exist before the unit starts. Create them empty, owned by the agent user, so the agent can't create them later.
