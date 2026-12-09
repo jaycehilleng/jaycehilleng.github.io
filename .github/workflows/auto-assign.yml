@@ -1,0 +1,29 @@
+name: Assign the owner to pull requests
+
+# Every pull request opened in this repository is assigned to jaycehilleng.
+# The job checks out nothing and runs no code from the pull request, so the
+# pull-requests: write token never reaches code an agent/* branch wrote. Pull
+# requests from forks get a read-only token and are skipped.
+on:
+  pull_request:
+    types: [ opened, reopened ]
+
+permissions:
+  contents: read
+
+jobs:
+  assign:
+    name: Assign jaycehilleng
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Add the assignee
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api -X POST "repos/${REPO}/issues/${PR}/assignees" \
+            -f 'assignees[]=jaycehilleng' --jq '[.assignees[].login] | join(", ")'
