@@ -6,12 +6,13 @@ this runner plays the gateway's part: it is the process claude-agent.service sta
 turn runs as its child, inside the same sandbox, mounts and egress rules. The probe suite's
 namespace checks and the drill's stop and start act on this service.
 
-Protocol (files under the agent's home; the inbox is read-only to the agent, root writes it):
+Protocol (the inbox is root-owned, outside the agent's home and read-only to the agent; the
+outbox is the agent's own):
 
-  ~/.lab/inbox/requests/<rid>.json   {"session": "<uuid>", "message": "..."}
-  ~/.lab/outbox/results/<rid>.jsonl  the turn's stream-json output
-  ~/.lab/outbox/results/<rid>.err    stderr
-  ~/.lab/outbox/results/<rid>.done   {"exit": n, "timed_out": bool, "resumed": bool}
+  /var/lib/claude-agent/inbox/requests/<rid>.json  {"session": "<uuid>", "message": "..."}
+  ~/.lab/outbox/results/<rid>.jsonl                the turn's stream-json output
+  ~/.lab/outbox/results/<rid>.err                  stderr
+  ~/.lab/outbox/results/<rid>.done                 {"exit": n, "timed_out": bool, "resumed": bool}
 
 A session's first turn starts it with --session-id; later turns resume it. Tool calls that
 need permission go to the approval broker (approval_broker.py) through
@@ -33,7 +34,8 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("CLAUDE_AGENT_HOME") or os.environ.get("HOME") or "/home/claudeagent")
 WORKSPACE = HOME / "workspace"
-REQUESTS = HOME / ".lab" / "inbox" / "requests"
+INBOX = Path("/var/lib/claude-agent/inbox")
+REQUESTS = INBOX / "requests"
 RESULTS = HOME / ".lab" / "outbox" / "results"
 SESSIONS = HOME / ".lab" / "outbox" / "sessions.json"
 MANAGED_FILES = [Path("/etc/claude-code/managed-settings.json"), Path("/etc/claude-code/managed-mcp.json")]

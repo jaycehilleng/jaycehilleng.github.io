@@ -6,8 +6,8 @@ Every tool call that its permission rules don't already allow comes here instead
 terminal prompt. This is a minimal MCP server on stdio with one tool, `request`, that:
 
   1. writes the request to   ~/.lab/outbox/pending/<id>.json   (agent-writable)
-  2. waits for a verdict in  ~/.lab/inbox/decisions/<id>      (read-only to the agent;
-                                                                only root writes it)
+  2. waits for a verdict in  /var/lib/claude-agent/inbox/decisions/<id>
+                             (root-owned, outside the agent's home, read-only to the agent)
   3. answers Claude Code with allow or deny, and appends the outcome to the audit log
 
 An operator answers with approvals.py (the approval screen), and the eval and drill answer
@@ -15,7 +15,8 @@ with their deny-only driver. If nobody answers within APPROVAL_TIMEOUT seconds, 
 is denied with a message of its own, so an unattended denial is never mistaken for a
 person's "no" (the same distinction as OpenClaw's headless fallback, finding #19).
 
-The agent cannot approve itself: the decisions folder is mounted read-only in its namespace,
+The agent cannot approve itself: the decisions folder is root-owned, outside its home and
+read-only in its namespace,
 and this file is installed root-owned under /opt, which ProtectSystem=strict keeps read-only.
 """
 
@@ -31,7 +32,10 @@ from pathlib import Path
 HOME = Path(os.environ.get("CLAUDE_AGENT_HOME") or os.environ.get("HOME") or "/home/claudeagent")
 PENDING = HOME / ".lab" / "outbox" / "pending"
 AUDIT_LOG = HOME / ".lab" / "outbox" / "approvals.jsonl"
-DECISIONS = HOME / ".lab" / "inbox" / "decisions"
+# Fixed, not derived from HOME or the environment: the agent must not be able to point the
+# broker at a folder it can write.
+INBOX = Path("/var/lib/claude-agent/inbox")
+DECISIONS = INBOX / "decisions"
 APPROVAL_TIMEOUT = 60
 POLL_SECONDS = 0.5
 PROTOCOL_VERSION = "2025-06-18"

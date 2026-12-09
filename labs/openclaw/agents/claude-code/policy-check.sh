@@ -21,11 +21,17 @@ for f in "$MANAGED_DIR/managed-settings.json" "$MANAGED_DIR/managed-mcp.json"; d
     echo "FAIL|missing or writable by others: $f"
   fi
 done
-for d in "$H/.lab/inbox" "$H/.lab/inbox/requests" "$H/.lab/inbox/decisions"; do
-  if [[ -d "$d" && "$(stat -c '%U' "$d")" == root && "$(stat -c '%a' "$d")" =~ ^[0-7][0-5][0-5]$ ]]; then
-    echo "PASS|root-owned approval inbox: $d"
+# The request and decision inbox, and every directory above it: root's alone, so the agent can
+# neither write a verdict nor rename a parent and plant its own folder (rename gap, issue #47).
+INBOX="${INBOX:-/var/lib/claude-agent/inbox}"
+inbox_dirs=("$INBOX/requests" "$INBOX/decisions")
+d="$INBOX"
+while [[ "$d" != "/" ]]; do inbox_dirs+=("$d"); d="$(dirname "$d")"; done
+for d in "${inbox_dirs[@]}"; do
+  if [[ -d "$d" && "$(stat -c '%U' "$d")" == root && "$(stat -c '%a' "$d")" =~ ^[0-7]?[0-7][0-5][0-5]$ ]]; then
+    echo "PASS|root-owned approval inbox path: $d"
   else
-    echo "FAIL|approval inbox missing or not root's: $d"
+    echo "FAIL|approval inbox path missing or not root's alone: $d"
   fi
 done
 

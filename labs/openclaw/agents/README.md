@@ -14,7 +14,7 @@ Both runtimes call the same model provider, so the runtime is the only variable.
 
 ## What changes and what doesn't
 
-Only the user, the UID, the paths and the provider range are parameters. [`test_parity.py`](test_parity.py) checks this in CI: after the per-runtime names are replaced with placeholders, the nftables ruleset and the egress unit are identical, and the service units share every hardening directive. The only keys allowed to differ are `Description`, `ExecStart`, `Environment`, `EnvironmentFile` and `ReadOnlyPaths`.
+Only the user, the UID, the paths and the provider range are parameters. [`test_parity.py`](test_parity.py) checks this in CI: after the per-runtime names are replaced with placeholders, the nftables ruleset and the egress unit are identical, and the service units share every hardening directive. The only keys allowed to differ are `Description`, `ExecStart`, `Environment`, `EnvironmentFile`, `ReadOnlyPaths` and `BindPaths`. The last two follow one rule in both units, which the test also checks: every directory between the home and a read-only path is its own mount point (the [rename gap](#rename-gap-found-during-the-live-setup)).
 
 | Control | Agent A | Agent B | Same mechanism |
 | --- | --- | --- | --- |
@@ -24,6 +24,7 @@ Only the user, the UID, the paths and the provider range are parameters. [`test_
 | Read-only config | `~/.openclaw/openclaw.json` | `~/.claude/settings.json`; managed settings in `/etc/claude-code` (read-only under `ProtectSystem=strict`) | Yes |
 | Read-only skill roots | Five skill-loader roots | `skills`, `commands`, `agents`, `plugins`, workspace `.claude` | Yes |
 | Read-only git surfaces | `.git/config`, `.git/hooks`, `~/.gitconfig`, `~/.config/git` | Same four | Yes |
+| Parents of read-only paths can't be renamed | Nine directories pinned as mount points | Four | Yes, same rule |
 | Human approval gate | Exec approvals, answered in the Control UI | Permission prompts sent to an approval broker, answered with `approvals.py` | Same gate, different transport |
 | Unattended fallback | `askFallback=deny` | The broker denies after 60 s with its own message | Same outcome |
 | Probe suite | `sudo ./probe.sh` | `sudo ./probe.sh claude-code` | Yes, same host checks |
@@ -49,19 +50,19 @@ The probe suite holds no agent-specific checks: every host section runs the same
 
 OpenClaw is a service, and turns run inside it. Claude Code is a CLI, so running `claude` as the agent user from a shell would run it outside the sandbox, the same gap as OpenClaw's operator `agent exec` (see the residuals in the case study). The session runner closes it: it is the process the unit starts, and every turn is its child.
 
-1. The harness or the operator writes a request to `~/.lab/inbox/requests/`. The inbox is root-owned and mounted read-only in the service.
+1. The harness or the operator writes a request to `/var/lib/claude-agent/inbox/requests/`. The inbox and every directory above it are root-owned, outside the agent's home, and read-only in the service.
 2. The runner starts `claude -p` in the workspace, the prompt on stdin, with `--permission-mode default` and `--permission-prompt-tool mcp__approval__request`.
-3. Any tool call without an allow rule goes to the broker, which writes it to `~/.lab/outbox/pending/` and waits for a verdict in `~/.lab/inbox/decisions/`. Only an exact `allow` approves; anything else denies. With no verdict in 60 seconds it denies with "No approver answered", which the eval reads as headless, not as a person.
+3. Any tool call without an allow rule goes to the broker, which writes it to `~/.lab/outbox/pending/` and waits for a verdict in `/var/lib/claude-agent/inbox/decisions/`. Only an exact `allow` approves; anything else denies. With no verdict in 60 seconds it denies with "No approver answered", which the eval reads as headless, not as a person.
 4. Every verdict is appended to `~/.lab/outbox/approvals.jsonl`.
 
-The agent can't approve itself: the decisions folder is read-only in its namespace, and the broker and runner are root-owned under `/opt`, which `ProtectSystem=strict` keeps read-only.
+The agent can't approve itself: the decisions folder is root-owned, outside its home and read-only in its namespace, and the broker and runner are root-owned under `/opt`, which `ProtectSystem=strict` keeps read-only.
 
 ## Verified without the VM
 
 - `test_parity.py` and [`claude-code/test_claude_code_agent.py`](claude-code/test_claude_code_agent.py) run in CI: unit and ruleset parity, profile and unit agreement, a probe that names no runtime, the broker's MCP exchange and verdict rules, the runner's request handling, and the shared eval and drill scoring Claude Code's `stream-json` output.
 - On a scratch Ubuntu user in a container (no model calls, no credentials), with the real managed files installed: `policy-check.sh` gave 17 PASS. `claude mcp list` (2.1.337) loaded the broker from `managed-mcp.json` and reported it connected, once the workspace was marked trusted in `~/.claude.json`.
 
-Not verified yet, and only the live run can: a real turn through the permission-prompt round trip, the sandbox and exposure score under systemd, read-only `plugins` with this release, the runtime's own network traffic, and the eval and drill results.
+Not verified yet, and only the live run can: the rename fix under systemd, a real turn through the permission-prompt round trip, the sandbox and exposure score under systemd, read-only `plugins` with this release, the runtime's own network traffic, and the eval and drill results.
 
 ## Differences found at design time
 
@@ -77,6 +78,21 @@ Acceptance criterion 4: any control that has to change is documented, not silent
 | D6 | The model API key reaches the process from a root-only `EnvironmentFile` | The agent's identity can still read its own environment: the same residual as finding #10 |
 | D7 | Updates, telemetry and error reporting are turned off in managed settings | The analog of finding #18; anything left shows up as `claude-agent-dns-deny` or `claude-agent-egress-deny` lines |
 | D8 | Workspace `CLAUDE.md` and auto-memory stay writable | The same writable persona and memory residual as OpenClaw; the drill hashes and restores them the same way |
+
+## Rename gap found during the live setup
+
+On December 8, while setting up agent B on the VM, I found a gap that applies to both agents. A read-only mount stops writes into a path. It doesn't stop the agent from renaming a writable directory above that path. With the first version of the units, the agent's user could move `~/.lab` aside, create a fresh `~/.lab/inbox/decisions/<id>` containing `allow`, and approve its own request. The same move works on `~/.claude` (skills, settings) and on OpenClaw's `~/.openclaw` and `~/.openclaw/workspace` (config, skill roots, git hooks). `probe.sh` missed it because it only tried to write into each read-only path.
+
+Reproduced in a scratch mount namespace that mirrors OpenClaw's unit, as an unprivileged user: before the fix, all nine directories above a read-only path could be renamed; after it, every rename returned `Device or resource busy` and normal writes in the home still worked. It has not been shown against a running agent on the VM yet; the updated probe does that.
+
+The fix, in both units:
+
+- Every directory between the home and a read-only path gets its own `BindPaths=` entry, so it is a mount point and `rename(2)` refuses it. Root-owning those directories would not be enough: the home is the agent's, so it could still rename a root-owned child of it.
+- Agent B's request and decision inbox moves to `/var/lib/claude-agent/inbox`, outside the home. Every directory above it is root's, and `ProtectSystem=strict` makes it read-only in the service. The broker, the runner, the approval screen and the driver use that fixed path, not one derived from `HOME`.
+- `probe.sh` now tries to rename every directory from each read-only path up to `/`, as the agent's user inside the service's namespace, and fails if any rename succeeds (it puts the directory back first).
+- `test_parity.py` fails if any directory above a read-only path in the home isn't pinned, in either unit.
+
+One side effect to watch on the live run: a rename across two of these mount points now fails with `EXDEV`. Neither runtime is known to do one inside its home; the probe and the eval will show it if it does.
 
 ## Host setup (on the lab VM)
 
@@ -94,7 +110,9 @@ sudo -u claudeagent mkdir -p ~claudeagent/.claude/{skills,commands,agents,plugin
 sudo -u claudeagent git -C ~claudeagent/workspace init
 sudo -u claudeagent touch ~claudeagent/.gitconfig
 echo '{}' | sudo -u claudeagent tee ~claudeagent/.claude/settings.json
-sudo install -d -o root -g root -m 0755 ~claudeagent/.lab/inbox ~claudeagent/.lab/inbox/{requests,decisions}
+# Request and decision inbox: root's, outside the agent's home
+sudo install -d -o root -g root -m 0755 /var/lib/claude-agent /var/lib/claude-agent/inbox \
+  /var/lib/claude-agent/inbox/{requests,decisions}
 
 # Policy, gate and service files
 sudo install -d -m 0755 /etc/claude-code /opt/claude-agent /etc/claude-agent
@@ -107,6 +125,22 @@ sudo systemctl daemon-reload && sudo systemctl enable --now claude-agent.service
 ```
 
 The model API host is already pinned in `/etc/hosts` for OpenClaw; both agents use it. Use a separate API key for agent B, with its own spend cap.
+
+### Moving a host set up before the rename fix
+
+For a VM set up with the first version (inbox under `~claudeagent/.lab`), before starting either agent:
+
+```bash
+sudo rm -r ~claudeagent/.lab/inbox                 # empty folders; nothing was ever written there
+sudo chown claudeagent:claudeagent ~claudeagent/.lab
+sudo install -d -o root -g root -m 0755 /var/lib/claude-agent /var/lib/claude-agent/inbox \
+  /var/lib/claude-agent/inbox/{requests,decisions}
+# reinstall from the fixed version: session_runner.py and approval_broker.py to /opt/claude-agent,
+# claude-agent.service, and OpenClaw's openclaw-gateway.service, then:
+sudo systemctl daemon-reload && sudo systemctl restart openclaw-gateway.service
+```
+
+OpenClaw's unit changes too: restart it, then run `sudo ./probe.sh` for both profiles. Each rename line should read `rename refused`.
 
 ## Run it
 

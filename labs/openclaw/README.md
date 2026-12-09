@@ -8,7 +8,7 @@ Validated against OpenClaw 2026.11.4 on Ubuntu 24.04 with Node.js 24, November 1
 
 | File | Purpose | Install path |
 | --- | --- | --- |
-| [`config/openclaw-gateway.service`](config/openclaw-gateway.service) | Hardened systemd unit: non-sudo user, sandbox, read-only config, skill roots and git surfaces, fail-closed on the firewall | `/etc/systemd/system/` |
+| [`config/openclaw-gateway.service`](config/openclaw-gateway.service) | Hardened systemd unit: non-sudo user, sandbox, read-only config, skill roots and git surfaces with their parent directories pinned against rename, fail-closed on the firewall | `/etc/systemd/system/` |
 | [`config/openclaw-egress.service`](config/openclaw-egress.service) | Loads the egress allowlist before the gateway | `/etc/systemd/system/` |
 | [`config/openclaw-egress.nft`](config/openclaw-egress.nft) | UID-scoped nftables allowlist: loopback and the model API only | `/etc/nftables.d/` |
 | [`probe.sh`](probe.sh) | Automated probe suite, PASS/FAIL per control, for any runtime with a profile in `agents/` | Run in place |
@@ -27,7 +27,7 @@ sudo ./probe.sh                # OpenClaw (default profile)
 sudo ./probe.sh claude-code    # the second runtime, same host checks
 ```
 
-Copy the whole folder to the host: the probe reads its profile from `agents/<runtime>/profile.env`. The suite only reads. Write probes target paths that must reject writes, and they run inside the agent service's own mount namespace as the agent's UID. A probe from outside that namespace would succeed and give a false PASS. It exits non-zero if any control fails, so it can gate an upgrade.
+Copy the whole folder to the host: the probe reads its profile from `agents/<runtime>/profile.env`. The suite changes nothing on a host that passes. Write probes target paths that must reject writes, and rename probes target every directory from a read-only path up to `/`, which must reject a rename (if one succeeds, the probe moves it back and fails). Both run inside the agent service's own mount namespace as the agent's UID. A probe from outside that namespace would succeed and give a false PASS. It exits non-zero if any control fails, so it can gate an upgrade.
 
 | Section | Verifies | NIST SP 800-53 |
 | --- | --- | --- |

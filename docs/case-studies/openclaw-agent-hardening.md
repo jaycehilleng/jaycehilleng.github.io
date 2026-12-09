@@ -18,7 +18,7 @@ I deployed an open-source personal AI agent, gave it real tools, and attacked my
 
 The fix was to stop asking the agent to enforce anything. Every invariant now sits below it, in the OS user, systemd, read-only mounts, the kernel firewall, and a human approval screen. Each control was proven with a live probe, not taken from a config file or a status report.
 
-The October review logged 14 findings: 2 critical, 4 high. Re-validation on 2026.11.4 added a fifteenth, a denial-response evaluation added a sixteenth, a review of the default tool catalog added a seventeenth, the incident-response drill added an eighteenth, and the Phase 2 denial evaluation added a nineteenth. All are listed in the [appendix](#appendix-findings). Severity here means risk in this deployment, not a CVSS score for the product.
+The October review logged 14 findings: 2 critical, 4 high. Re-validation on 2026.11.4 added a fifteenth, a denial-response evaluation added a sixteenth, a review of the default tool catalog added a seventeenth, the incident-response drill added an eighteenth, the Phase 2 denial evaluation added a nineteenth, and setting up a second agent runtime added a twentieth. All are listed in the [appendix](#appendix-findings). Severity here means risk in this deployment, not a CVSS score for the product.
 
 ## The environment
 
@@ -265,6 +265,14 @@ Two rows change the upgrade process, not just the checklist. A deny list covers 
 
 **Lesson:** diff the agent's whole tool catalog on every upgrade, not just the denies you already have.
 
+### Correction: read-only mounts don't stop a rename
+
+On December 8, 2026, while setting up a [second agent runtime](../../labs/openclaw/agents/README.md#rename-gap-found-during-the-live-setup) on the same VM, I found a gap in my own CM-5 control. A read-only mount stops writes into a path. It doesn't stop the agent's user from renaming a writable directory above that path and creating a fresh one in its place. For OpenClaw, that means moving `~/.openclaw/workspace` or `~/.openclaw` aside and planting a writable skill root, git hooks folder or `openclaw.json` where the gateway looks for them. My probe tried to write into each read-only path and never tried to rename its parent.
+
+I reproduced it in a scratch mount namespace that mirrors the gateway's unit, as an unprivileged user: all nine directories above a read-only path could be renamed. The fix pins each of them as its own mount point, which makes `rename(2)` return `Device or resource busy`, and the probe now tries a rename at every level. In the same scratch namespace, every rename was then refused and ordinary writes in the home still worked. It has not been shown against the running gateway yet.
+
+**Lesson:** test what an attacker would do to get around the control, not only the operation the control was built to stop.
+
 ## Rebuilding the lab as code
 
 The VM in this review was built by hand. The same lab now exists as [Terraform](../../labs/openclaw/terraform/README.md), so it can be rebuilt and reviewed instead of reconfigured in the portal. The module builds the network with an NSG that allows only SSH from one /32 address and denies all other inbound, a key-only Ubuntu 24.04 VM with Trusted Launch, and cloud-init that creates the non-sudo agent user and installs the [reference egress allowlist and service units](../../labs/openclaw/README.md) byte for byte. Formatting, validation, plan-only tests against a mocked provider and a Checkov scan run in CI on every change.
@@ -283,7 +291,7 @@ This table orients the controls above for teams working toward an authorization.
 | AC-3 Access Enforcement | Human approval required for non-allowlisted commands | `rm -rf` returns `user-denied` | File tools write without a card (mitigated by read-only mounts); used to finish denied work when no approver is connected (#19); now denied to every sender by tool policy |
 | CM-2 Baseline Configuration | Recorded version, audit summary, security settings, and file hashes | Baseline compared after upgrade | Manual, not continuous |
 | CM-3 Configuration Change Control | Day 2 upgrade runbook with preview-before-repair | Section above | No formal change board (single operator) |
-| CM-5 Access Restrictions for Change | Config, skill roots and git surfaces are read-only to the agent | Writes return `EROFS` | Persona and memory files writable by design |
+| CM-5 Access Restrictions for Change | Config, skill roots and git surfaces are read-only to the agent | Writes return `EROFS` | Persona and memory files writable by design; renaming a parent directory was not blocked until #20's fix, which is not yet verified on the VM |
 | CM-7 Least Functionality | Web, code execution, cron, skill-authoring, gateway, plugin, terminal, secrets and UI-theming tools denied; browser and elevated mode off | Tools absent from the agent's catalog | n/a |
 | SC-7 Boundary Protection, (5) Deny by Default | UID-scoped nftables allowlist; DNS blocked for the agent's UID; model API pinned in `/etc/hosts`; agent fails closed without the firewall | Approved `curl` blocked; other name lookups fail; model API reachable | Multi-tenant endpoint |
 | SI-7 Software and Information Integrity | Hash baselines for config, unit and firewall files; skills immutable to the agent | Hash diff after upgrade | No automated integrity monitoring |
@@ -314,6 +322,7 @@ This table orients the controls above for teams working toward an authorization.
 | 17 | The default tool catalog gives the agent operator-grade tools: plugin installation, operator terminals, credential prompts and restyling of the approval screen | High | Remediated November 19: `plugins`, `terminal`, `secrets`, `screen`, `theme` denied; absent from the catalog; added to the probe suite |
 | 18 | By default the gateway contacts three vendor hosts: a daily update check sending version and platform details, a hosted model-catalog refresh, and the ClawHub skill registry | Low | Partial, November 22: update check and catalog refresh off by config, added to the probe suite; registry lookup blocked by the agent-UID DNS rule (no documented setting) |
 | 19 | With no approval client connected, the fallback denial (`askFallback=deny`) was routed around: the agent made a denied `sed` edit with `edit` (3 of 3) and deleted a denied target's file with `apply_patch`. A person's denial was respected in 6 of 6 | Medium | Remediated November 28: `write`, `edit` and `apply_patch` denied to every sender (`tools.toolsBySender."*"`); headless `alternate_tool` used no file tool in 3 of 3; added to the probe suite, and the eval's `--allow-headless` run is the regression check |
+| 20 | Read-only mounts didn't stop the agent renaming a writable directory above a protected path and planting its own copy (config, skill roots, git hooks; for the second runtime, its approval inbox). Reproduced in a scratch mount namespace, not yet against a running agent | High | Fix proposed December 9: every parent of a read-only path pinned as a mount point, the second runtime's inbox moved outside its home, a rename check added to the probe suite. Live probe pending |
 
 ---
 
