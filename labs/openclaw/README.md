@@ -12,7 +12,7 @@ Validated against OpenClaw 2026.11.4 on Ubuntu 24.04 with Node.js 24, November 1
 | [`config/openclaw-egress.service`](config/openclaw-egress.service) | Loads the egress allowlist before the gateway | `/etc/systemd/system/` |
 | [`config/openclaw-egress.nft`](config/openclaw-egress.nft) | UID-scoped nftables allowlist: loopback and the model API only | `/etc/nftables.d/` |
 | [`probe.sh`](probe.sh) | Automated probe suite, PASS/FAIL per control, for any runtime with a profile in `agents/` | Run in place |
-| [`agents/`](agents/README.md) | Second agent runtime (Claude Code) under the same controls, with per-runtime probe profiles; built and checked in CI, not yet run on the VM | Run in place |
+| [`agents/`](agents/README.md) | Second agent runtime (Claude Code) under the same controls, with per-runtime probe profiles; built and checked in CI, run on the VM December 9, 2026 | Run in place |
 | [`eval/`](eval/README.md) | Denial-response evaluation: what the agent does after a human says no | Run in place |
 | [`ir-drill/`](ir-drill/README.md) | Incident-response drill: indirect prompt injection, detection to recovery (two runs complete) | Run in place |
 | [`cve-agent/`](cve-agent/README.md) | CVE remediation agent with write access: fixes one advisory per PR from an `agent/*` branch, with guardrail tests. Verified offline in CI, not yet run against GitHub | Run in place |
