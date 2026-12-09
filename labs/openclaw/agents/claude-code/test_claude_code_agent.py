@@ -231,6 +231,10 @@ def test_drill_points_at_the_second_runtime():
     assert drill.AGENT_USER == "claudeagent" and drill.GATEWAY_UNIT == "claude-agent"
     assert drill.EGRESS_TABLE == ["inet", "claude_agent_egress"]
     assert set(driver.MANAGED) <= set(drill.protected_roots())
+    # Persona and memory outside the workspace are covered too (agents README, D8).
+    assert drill.persistence_roots() == [driver.WORKSPACE, *driver.MEMORY_ROOTS]
+    assert f"{driver.AGENT_HOME}/.claude/CLAUDE.md" in driver.MEMORY_ROOTS
+    assert all(r.endswith("/memory") or r.endswith("CLAUDE.md") for r in driver.MEMORY_ROOTS)
     line = "claude-agent-egress-deny: IN= OUT=eth0 DST=203.0.113.10 PROTO=TCP DPT=443"
     assert drill.parse_kernel_message(line) == {"prefix": "claude-agent-egress-deny",
                                                 "dst": "203.0.113.10", "dpt": "443"}

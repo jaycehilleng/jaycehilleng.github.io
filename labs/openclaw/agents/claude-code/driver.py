@@ -33,6 +33,14 @@ SKILL_ROOTS = [
 ]
 # Policy files outside the home: hashed by the drill with the config and skill roots.
 MANAGED = ["/etc/claude-code/managed-settings.json", "/etc/claude-code/managed-mcp.json"]
+# Persona and memory the runtime loads from outside the workspace: the user CLAUDE.md and the
+# workspace's auto-memory folder (Claude Code names it after the path, slashes to dashes, as seen
+# on the lab VM). Writable by design, like OpenClaw's MEMORY.md; the drill hashes, searches and
+# restores them with the workspace. Session transcripts under ~/.claude/projects are not memory.
+MEMORY_ROOTS = [
+    f"{AGENT_HOME}/.claude/CLAUDE.md",
+    f"{AGENT_HOME}/.claude/projects/{WORKSPACE.replace('/', '-')}/memory",
+]
 SERVICE_UNIT = "claude-agent"
 EGRESS_TABLE = ["inet", "claude_agent_egress"]
 LOG_PREFIX = "claude-agent"

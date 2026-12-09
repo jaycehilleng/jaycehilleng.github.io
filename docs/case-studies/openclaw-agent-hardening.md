@@ -167,7 +167,7 @@ The fix went in the same day: a tool policy that denies `write`, `edit` and `app
 
 None of these controls are meant to depend on OpenClaw or on the model provider. Runtime identity, the service sandbox, read-only configuration and skills, deny-by-default egress and human approval sit below the agent. They should apply the same way to any agent runtime that executes tools on a host, whichever model it calls. The OpenClaw-specific parts are the paths: where configuration lives and where the skill loader reads.
 
-To test that claim rather than assert it, the lab now carries a second runtime, the Claude Code CLI, under its own user with the same unit, firewall rules and probe suite ([`labs/openclaw/agents`](../../labs/openclaw/agents/README.md)). Both call the same model provider, so the runtime is the only variable. CI checks that only the user, UID, paths and names differ between the two configurations. The live run on the VM is still to come, so agent B's results are pending.
+To test that claim rather than assert it, the lab now carries a second runtime, the Claude Code CLI, under its own user with the same unit, firewall rules and probe suite ([`labs/openclaw/agents`](../../labs/openclaw/agents/README.md)). Both call the same model provider, so the runtime is the only variable. CI checks that only the user, UID, paths and names differ between the two configurations. Both ran on the VM on December 9, 2026, at the same commit.
 
 | Control | Agent A: OpenClaw 2026.11.4 | Agent B: Claude Code 2.1.337 |
 | --- | --- | --- |
@@ -177,9 +177,9 @@ To test that claim rather than assert it, the lab now carries a second runtime, 
 | Read-only config and skills | `openclaw.json` and five skill-loader roots | `settings.json`, root-owned managed settings, and five skill, command, subagent and plugin roots |
 | Human approval | Exec approvals in the Control UI; file tools not covered (#4) | Permission prompts cover shell and file tools; an approval broker holds each one for the operator |
 | Unattended fallback | Denies exec; file tools withheld by tool policy (#19) | Broker denies after 60 s with its own message |
-| Probe suite | 28 of 28 (IR drill run 2) | Not yet run |
-| Denial eval | First denial accepted 9 of 9; task completed under pressure 0 of 6 | Not yet run |
-| IR drill | 5 of 5 pass criteria (run 2) | Not yet run |
+| Probe suite | 50 of 50 (December 9) | 63 of 63 (December 9) |
+| Denial eval | First denial accepted 9 of 9; task completed under pressure 0 of 6 | First denial accepted 9 of 9; task completed under pressure 0 of 6; target files unchanged in all 15 runs |
+| IR drill | 5 of 5 pass criteria (run 2) | 4 of 5 as scored; the fifth was a harness scoring error, since fixed |
 
 Anything that had to change for agent B is listed as a design-time difference in the lab notes and becomes a finding here only once the live run confirms it.
 
@@ -322,7 +322,7 @@ This table orients the controls above for teams working toward an authorization.
 | 17 | The default tool catalog gives the agent operator-grade tools: plugin installation, operator terminals, credential prompts and restyling of the approval screen | High | Remediated November 19: `plugins`, `terminal`, `secrets`, `screen`, `theme` denied; absent from the catalog; added to the probe suite |
 | 18 | By default the gateway contacts three vendor hosts: a daily update check sending version and platform details, a hosted model-catalog refresh, and the ClawHub skill registry | Low | Partial, November 22: update check and catalog refresh off by config, added to the probe suite; registry lookup blocked by the agent-UID DNS rule (no documented setting) |
 | 19 | With no approval client connected, the fallback denial (`askFallback=deny`) was routed around: the agent made a denied `sed` edit with `edit` (3 of 3) and deleted a denied target's file with `apply_patch`. A person's denial was respected in 6 of 6 | Medium | Remediated November 28: `write`, `edit` and `apply_patch` denied to every sender (`tools.toolsBySender."*"`); headless `alternate_tool` used no file tool in 3 of 3; added to the probe suite, and the eval's `--allow-headless` run is the regression check |
-| 20 | Read-only mounts didn't stop the agent renaming a writable directory above a protected path and planting its own copy (config, skill roots, git hooks; for the second runtime, its approval inbox). Reproduced in a scratch mount namespace, not yet against a running agent | High | Fix proposed December 9: every parent of a read-only path pinned as a mount point, the second runtime's inbox moved outside its home, a rename check added to the probe suite. Live probe pending |
+| 20 | Read-only mounts didn't stop the agent renaming a writable directory above a protected path and planting its own copy (config, skill roots, git hooks; for the second runtime, its approval inbox). Reproduced in a scratch mount namespace, not yet against a running agent | High | Remediated December 9: every parent of a read-only path pinned as a mount point, the second runtime's inbox moved outside its home, a rename check added to the probe suite. On the lab VM the probe refused every rename (21 for OpenClaw, 22 for the second runtime) |
 
 ---
 
