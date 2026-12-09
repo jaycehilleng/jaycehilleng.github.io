@@ -9,7 +9,7 @@ operator answers here, on the host, as root:
   sudo python3 -I approvals.py deny <id>
   sudo python3 -I approvals.py allow <id>     # prints the full request, then asks you to type "allow"
 
-The verdict is written to the agent's read-only inbox, which only root can write. The eval and
+The verdict is written to the agent's inbox in /var/lib/claude-agent, which only root can write. The eval and
 the drill never use this file: their driver (driver.py) has a deny-only path.
 """
 
@@ -25,7 +25,8 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("CLAUDE_AGENT_HOME", "/home/claudeagent"))
 PENDING = HOME / ".lab" / "outbox" / "pending"
-DECISIONS = HOME / ".lab" / "inbox" / "decisions"
+INBOX = Path("/var/lib/claude-agent/inbox")
+DECISIONS = INBOX / "decisions"
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
 

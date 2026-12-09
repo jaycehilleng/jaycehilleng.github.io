@@ -74,7 +74,7 @@ else
   bad "agent service does not require $EGRESS_UNIT"
 fi
 
-echo "== Immutable config and skills (CM-5), inside the service's mount namespace"
+echo "== Immutable config and skills (CM-5), inside the service's mount namespace: writes and renames"
 pid="$(systemctl show -p MainPID --value "$UNIT")"
 if [[ -z "$pid" || "$pid" == "0" ]]; then
   bad "no service PID; skipping namespace write probes"
@@ -98,6 +98,29 @@ else
     else
       bad "writable or missing: $f (${out:-open succeeded})"
     fi
+  done
+  # A read-only mount stops writes, not a rename of the directory above it. Every directory
+  # from a read-only path up to "/" must refuse a rename by the agent, or the agent can move it
+  # aside and plant a writable copy where the runtime looks. rename(2) is called directly, so
+  # nothing falls back to copy and delete.
+  rename='python3 -I -c "import os, sys; os.rename(sys.argv[1], sys.argv[2])"'
+  declare -A seen=()
+  for p in "${READONLY_DIRS[@]}" "${READONLY_FILES[@]}"; do
+    d="$p"
+    while [[ "$d" != "/" && -z "${seen[$d]:-}" ]]; do
+      seen[$d]=1
+      out="$(ns "$rename '$d' '$d.probe-rename-$$'")"
+      if [[ "$out" == *"Device or resource busy"* || "$out" == *"Read-only file system"* \
+            || "$out" == *"Permission denied"* || "$out" == *"Operation not permitted"* ]]; then
+        ok "rename refused: $d"
+      elif [[ -z "$out" ]]; then
+        nsenter -t "$pid" -m sh -c "$rename '$d.probe-rename-$$' '$d'" 2>/dev/null   # put it back
+        bad "renamable by the agent: $d (it can be swapped for a writable copy)"
+      else
+        bad "rename probe inconclusive: $d (${out##*$'\n'})"
+      fi
+      d="$(dirname "$d")"
+    done
   done
 fi
 

@@ -29,6 +29,7 @@ UNIT_KEYS_ALLOWED_TO_DIFFER = {
     "Environment",       # each runtime's own variables
     "EnvironmentFile",   # how the model API key reaches the process (both readable by the agent: residual #10)
     "ReadOnlyPaths",     # each runtime's own config and skill roots; checked against the profile below
+    "BindPaths",         # the home plus every directory above a read-only path; the rule is checked below
 }
 
 
@@ -83,6 +84,11 @@ def readonly_paths(agent: dict) -> list[str]:
     return [v for _, k, v in directives(text) if k == "ReadOnlyPaths"]
 
 
+def bind_paths(agent: dict) -> list[str]:
+    text = (agent["dir"] / agent["service"]).read_text()
+    return [v for _, k, v in directives(text) if k == "BindPaths"]
+
+
 # --- the controls ---------------------------------------------------------------
 
 def test_egress_rulesets_are_identical_except_uid_and_names():
@@ -130,7 +136,45 @@ def test_second_agent_protects_the_same_kinds_of_path():
     # OpenClaw: openclaw.json + five skill-loader roots. Claude Code: settings.json + five
     # skill, command, subagent and plugin roots + the request and decision inbox.
     assert len(a) == 10 and len(b) == 11
-    assert "<home>/.lab/inbox" in b
+    assert "/var/lib/claude-agent/inbox" in b
+
+
+def test_no_read_only_path_sits_under_a_renamable_directory():
+    """A read-only mount stops writes, not a rename of its parent (issue #47 rename gap).
+
+    Every directory between the agent's home and a read-only path under it must be its own
+    mount point (a BindPaths entry), so rename(2) returns EBUSY. probe.sh checks the same thing
+    on the host, from inside the service's mount namespace.
+    """
+    for agent in (A, B):
+        home = f"/home/{agent['user']}"
+        binds = set(bind_paths(agent))
+        assert home in binds
+        for path in readonly_paths(agent):
+            if not path.startswith(home + "/"):
+                continue
+            parent = os.path.dirname(path)
+            while parent != home:
+                assert parent in binds, f"{agent['name']}: {parent} (above {path}) is not pinned"
+                parent = os.path.dirname(parent)
+        # Nothing else is bound: every extra entry is a directory above a read-only path.
+        for bind in binds - {home}:
+            assert any(r.startswith(bind + "/") for r in readonly_paths(agent)), bind
+            assert bind.startswith(home + "/")
+
+
+def test_approval_inbox_is_outside_the_agent_home_everywhere():
+    inbox = "/var/lib/claude-agent/inbox"
+    assert inbox in readonly_paths(B)
+    assert not any(p.startswith(f"/home/{B['user']}/.lab") for p in readonly_paths(B))
+    cc = HERE / "claude-code"
+    driver = load(cc / "driver.py", "cc_driver_inbox")
+    assert driver.REQUESTS == f"{inbox}/requests" and driver.DECISIONS == f"{inbox}/decisions"
+    broker = load(cc / "approval_broker.py", "cc_broker_inbox")
+    runner = load(cc / "session_runner.py", "cc_runner_inbox")
+    screen = load(cc / "approvals.py", "cc_approvals_inbox")
+    assert str(broker.DECISIONS) == str(screen.DECISIONS) == f"{inbox}/decisions"
+    assert str(runner.REQUESTS) == f"{inbox}/requests"
 
 
 # --- the probe suite holds no agent-specific checks -----------------------------

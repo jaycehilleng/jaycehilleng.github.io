@@ -2,8 +2,9 @@
 # The same profile as ../../config/openclaw-gateway.service: only the user, the paths, the
 # process it starts and its environment differ. test_parity.py checks that in CI.
 # Runs the agent as a dedicated non-sudo user inside a filesystem sandbox.
-# Settings, every skill and extension root, git surfaces and the request inbox are read-only
-# to the service. Managed settings in /etc/claude-code are read-only under ProtectSystem=strict.
+# Settings, every skill and extension root and git surfaces are read-only to the service.
+# Managed settings in /etc/claude-code and the request inbox in /var/lib/claude-agent are
+# root-owned, outside the agent's home, and read-only under ProtectSystem=strict.
 # Requires the egress firewall unit: if the firewall is not up, the agent does not start.
 
 [Unit]
@@ -49,6 +50,13 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=tmpfs
 BindPaths=/home/claudeagent
+# Every directory between the home and a read-only path is its own mount point, so the agent
+# can't rename it aside and plant a writable copy in its place (rename(2) on a mount point
+# returns EBUSY). Without these, read-only mounts stop writes but not a rename of a parent.
+BindPaths=/home/claudeagent/.claude
+BindPaths=/home/claudeagent/.config
+BindPaths=/home/claudeagent/workspace
+BindPaths=/home/claudeagent/workspace/.git
 ReadWritePaths=/home/claudeagent
 
 # Immutable to the agent: user settings (managed settings in /etc are covered by ProtectSystem)
@@ -65,8 +73,9 @@ ReadOnlyPaths=/home/claudeagent/workspace/.git/config
 ReadOnlyPaths=/home/claudeagent/workspace/.git/hooks
 ReadOnlyPaths=/home/claudeagent/.gitconfig
 ReadOnlyPaths=/home/claudeagent/.config/git
-# Immutable to the agent: session requests and approval decisions, written only by root
-ReadOnlyPaths=/home/claudeagent/.lab/inbox
+# Immutable to the agent: session requests and approval decisions, written only by root.
+# Outside the home, so no agent-owned parent directory can be renamed around it.
+ReadOnlyPaths=/var/lib/claude-agent/inbox
 
 # Kernel and system surface
 ProtectKernelTunables=true

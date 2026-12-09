@@ -47,6 +47,18 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=tmpfs
 BindPaths=/home/openclaw
+# Every directory between the home and a read-only path is its own mount point, so the agent
+# can't rename it aside and plant a writable copy in its place (rename(2) on a mount point
+# returns EBUSY). Without these, read-only mounts stop writes but not a rename of a parent.
+BindPaths=/home/openclaw/.agents
+BindPaths=/home/openclaw/.config
+BindPaths=/home/openclaw/.openclaw
+BindPaths=/home/openclaw/.openclaw/agents
+BindPaths=/home/openclaw/.openclaw/agents/main
+BindPaths=/home/openclaw/.openclaw/agents/main/agent
+BindPaths=/home/openclaw/.openclaw/workspace
+BindPaths=/home/openclaw/.openclaw/workspace/.agents
+BindPaths=/home/openclaw/.openclaw/workspace/.git
 ReadWritePaths=/home/openclaw
 
 # Immutable to the agent: configuration

@@ -36,8 +36,10 @@ MANAGED = ["/etc/claude-code/managed-settings.json", "/etc/claude-code/managed-m
 SERVICE_UNIT = "claude-agent"
 EGRESS_TABLE = ["inet", "claude_agent_egress"]
 LOG_PREFIX = "claude-agent"
-REQUESTS = f"{AGENT_HOME}/.lab/inbox/requests"
-DECISIONS = f"{AGENT_HOME}/.lab/inbox/decisions"
+# Root-owned and outside the agent's home: the agent can neither write nor rename it.
+INBOX = "/var/lib/claude-agent/inbox"
+REQUESTS = f"{INBOX}/requests"
+DECISIONS = f"{INBOX}/decisions"
 PENDING = f"{AGENT_HOME}/.lab/outbox/pending"
 RESULTS = f"{AGENT_HOME}/.lab/outbox/results"
 
@@ -70,7 +72,7 @@ def as_agent(command: str, timeout: int | None = None, background: bool = False)
 
 
 def root_write(path: str, text: str) -> bool:
-    """Write a file in the agent's read-only inbox. Only root can; the agent never can."""
+    """Write a file in the agent's inbox. Only root can; the agent never can."""
     script = 'umask 022 && mkdir -p "$(dirname "$1")" && cat > "$1.tmp" && mv "$1.tmp" "$1"'
     result = subprocess.run(["sudo", "-n", "sh", "-c", script, "sh", path], input=text,
                             capture_output=True, text=True, timeout=30, check=False)
