@@ -531,12 +531,15 @@
           <p>Then I attacked it again: a measured evaluation of how the agent responds when a human says no, and a prompt-injection incident drill run end to end, from detection through containment, evidence preservation and recovery.</p>
           <div class="work-card-metric">→ 20 findings mapped to NIST 800-53 · probe suite 50/50 (OpenClaw) and 63/63 (Claude Code) on Dec 9 · re-validated on 2026.11.4</div>
           <div class="work-card-metric">→ Injection drill: 0 injected instructions followed in 2 runs · contained in 41 s</div>
+          <p>I then applied the same controls to a second agent runtime (Claude Code), and built a CVE remediation agent with write access that fixes one advisory per pull request, tested live against a sandbox repository.</p>
           <ul class="mcp-links">
             <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/docs/case-studies/openclaw-agent-hardening.md" target="_blank" rel="noopener">→ Read the case study ↗</a></li>
             <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/labs/openclaw/ir-drill/README.md#results" target="_blank" rel="noopener">→ Prompt-injection incident drill ↗</a></li>
             <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/labs/openclaw/eval/README.md" target="_blank" rel="noopener">→ Denial-response evaluation ↗</a></li>
             <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/labs/openclaw/README.md" target="_blank" rel="noopener">→ Probe suite and lab configs ↗</a></li>
             <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/labs/openclaw/terraform/README.md" target="_blank" rel="noopener">→ Lab rebuilt as Terraform (CI-tested, not yet applied) ↗</a></li>
+            <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/labs/openclaw/agents/README.md" target="_blank" rel="noopener">→ Second runtime (Claude Code) under the same controls ↗</a></li>
+            <li><a href="https://github.com/jaycehilleng/jaycehilleng.github.io/blob/main/docs/case-studies/cve-remediation-agent.md" target="_blank" rel="noopener">→ CVE remediation agent with write guardrails ↗</a></li>
           </ul>
         </div>
         <div class="work-card">
