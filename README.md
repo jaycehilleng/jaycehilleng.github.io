@@ -2,9 +2,9 @@
 
 [![CI Security Test Suite](https://github.com/jaycehilleng/jaycehilleng.github.io/actions/workflows/ci.yml/badge.svg)](https://github.com/jaycehilleng/jaycehilleng.github.io/actions/workflows/ci.yml)
 
-> **Hands-on agent hardening:** [Hardening a Self-Learning Agent](./docs/case-studies/openclaw-agent-hardening.md), a probe-verified case study re-validated across a version upgrade.
+> **Start here: Hardening a Self-Learning Agent.** The [case study](./docs/case-studies/openclaw-agent-hardening.md) attacks and hardens a self-learning agent, with every control checked by a probe and re-checked across a version upgrade. Lab files, probes, evals and the incident drill are in [`labs/openclaw/`](./labs/openclaw/README.md).
 >
-> **Start here — Secure MCP Execution Runtime:** proxy code in [`src/mcp_proxy/`](./src/mcp_proxy/), identity and policy in [`src/identity/`](./src/identity/), infrastructure in [`iac/azure/`](./iac/azure/), threat matrix in [`docs/threat-matrix.md`](./docs/threat-matrix.md). Run the tests in one command (see [Verify it yourself](#-verify-it-yourself)).
+> **Secure MCP Execution Runtime:** proxy code in [`src/mcp_proxy/`](./src/mcp_proxy/), identity and policy in [`src/identity/`](./src/identity/), infrastructure in [`iac/azure/`](./iac/azure/), threat matrix in [`docs/threat-matrix.md`](./docs/threat-matrix.md). Run the tests in one command (see [Verify it yourself](#-verify-it-yourself)).
 
 Welcome to my principal-level engineering workspace and public security research lab. This repository houses technical architecture specs, security audits, and hands-on laboratory implementations focused on **Zero-Trust Agent Sandboxing**, **Model Context Protocol (MCP) Governance**, and **Cloud Infrastructure Hardening**.
 
